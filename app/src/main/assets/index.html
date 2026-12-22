@@ -3,39 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>لعبة XO</title>
-<meta name="claude:search" content="لعبة XO (تيك تاك تو) للاعبين على نفس الموبايل. كل لاعب يضغط على مربع بالدور، والصفحة تعرض الفائز وتحسب النتيجة.">
 <style>
 :root{--bg:#f4f2ee;--card:#fff;--ink:#222;--x:#d9480f;--o:#1c7ed6}
 @media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#26282c;--ink:#eee;--x:#ff8a4c;--o:#66b3ff}}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center;padding:24px 16px}
-#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:340px;margin:20px auto;direction:ltr}
-.c{aspect-ratio:1;border:0;border-radius:14px;background:var(--card);color:var(--ink);font-size:3rem;font-weight:700}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:sans-serif;text-align:center;padding:16px}
+button,input{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--card);color:var(--ink)}
+button{margin:3px}
+[hidden]{display:none!important}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:12px auto;direction:ltr}
+.c{aspect-ratio:1;font-size:2.6rem;font-weight:700;margin:0;padding:0}
 .X{color:var(--x)}.O{color:var(--o)}.win{outline:4px solid currentColor}
-#again{font:inherit;padding:12px 28px;border-radius:12px;border:0;background:var(--ink);color:var(--bg)}
+#log{max-height:160px;overflow:auto;text-align:right;margin:8px 0}
+#row{display:flex;gap:6px}#text{flex:1;min-width:0}
+#mic{touch-action:none;user-select:none}#mic.on{background:var(--x);color:#fff}
 </style>
 </head>
 <body>
-<h1>XO</h1>
-<p id="status" aria-live="polite"></p>
-<div id="board"></div>
-<button id="again">دور جديد</button>
-<p id="score"></p>
-<script>
-const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-const $=id=>document.getElementById(id);
-let s={b:Array(9).fill(''),turn:'X',start:'X',X:0,O:0};
-const winner=()=>lines.find(([a,b,c])=>s.b[a]&&s.b[a]===s.b[b]&&s.b[a]===s.b[c]);
-const cells=s.b.map((_,i)=>{const e=document.createElement('button');e.setAttribute('aria-label','مربع '+(i+1));
-e.onclick=()=>{if(s.b[i]||winner())return;s.b[i]=s.turn;const w=winner();if(w)s[s.turn]++;else s.turn=s.turn==='X'?'O':'X';draw()};
-$('board').appendChild(e);return e});
-function draw(){const w=winner();
-cells.forEach((e,i)=>{e.textContent=s.b[i];e.className='c '+s.b[i]+(w&&w.includes(i)?' win':'')});
-$('status').textContent=w?'اللاعب '+s.turn+' كسب!':s.b.every(Boolean)?'تعادل':'دور اللاعب '+s.turn;
-$('score').textContent='X: '+s.X+'  |  O: '+s.O}
-$('again').onclick=()=>{s.start=s.start==='X'?'O':'X';s.turn=s.start;s.b=Array(9).fill('');draw()};
-function boot(d){if(d&&d.b)s=d;draw()}
-const h=window.claude?.hot;h?.snapshot?.(()=>s);h?.ready?h.ready(boot):boot(h?.data);
-</script>
+<div id="menu">
+  <button id="local">نفس الموبايل</button>
+  <p><b>بلوتوث (قريب)</b><br><button id="bthost">استضيف</button><button id="btjoin">انضم</button></p>
+  <div id="devices"></div>
+  <p><b>إنترنت (بعيد)</b><br><button id="nethost">اعمل أوضة</button></p>
+  <input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin">ادخل</button>
+</div>
+<p id="info" aria-live="polite"></p>
+<div id="game" hidden>
+  <p id="status"></p>
+  <div id="board"></div>
+  <button id="again">دور جديد</button><button id="leave">خروج</button>
+  <p id="score"></p>
+  <div id="chat">
+    <div id="log"></div>
+    <div id="row"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button id="send">إرسال</button><button id="mic">🎤</button></div>
+  </div>
+</div>
+<script>/*MQTT*/</script>
+<script>/*GAME*/</script>
 </body>
 </html>
