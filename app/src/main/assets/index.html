@@ -4,44 +4,98 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#f4f2ee;--card:#fff;--ink:#222;--x:#d9480f;--o:#1c7ed6}
-@media (prefers-color-scheme:dark){:root{--bg:#17181a;--card:#26282c;--ink:#eee;--x:#ff8a4c;--o:#66b3ff}}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:sans-serif;text-align:center;padding:16px}
-button,input{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--card);color:var(--ink)}
-button{margin:3px}
+:root{--gold:#ffc94d;--panel:#ffffff14;--line:#ffffff24;--x:#ff7a59;--o:#4dd4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#3b2a8c,#1b1446 55%,#0e0a26) fixed;color:#fff;font-family:sans-serif;text-align:center}
+button,input{font:inherit;color:#fff;border:0;border-radius:14px;padding:12px 16px}
+input{background:#00000055;border:1px solid var(--line);min-width:0;width:100%}
+button{background:linear-gradient(#7a62e8,#5139b8);box-shadow:0 4px 0 #2c1c78;font-weight:700}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #2c1c78}
+button:disabled{opacity:.35}
+.gold{background:linear-gradient(#ffd96b,#f5a21d);box-shadow:0 4px 0 #a5640a;color:#3a2200}
+.red{background:linear-gradient(#ff7b7b,#d93a4a);box-shadow:0 4px 0 #8a1c29}
+.green{background:linear-gradient(#5fe08a,#1f9e55);box-shadow:0 4px 0 #0f6234}
 [hidden]{display:none!important}
-#board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:12px auto;direction:ltr}
-.c{aspect-ratio:1;font-size:2.6rem;font-weight:700;margin:0;padding:0}
-.X{color:var(--x)}.O{color:var(--o)}.win{outline:4px solid currentColor}
-#log{max-height:160px;overflow:auto;text-align:right;margin:8px 0}
-#row{display:flex;gap:6px}#text{flex:1;min-width:0}
-select{font:inherit;padding:10px;border-radius:12px}#invite{border:2px solid var(--o);border-radius:12px}#board.c4{grid-template-columns:repeat(7,1fr);gap:4px;max-width:360px}#board.c4 .c{font-size:1.6rem;border-radius:50%}#mic.on{background:var(--x);color:#fff}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;background:#00000040}
+#avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(#ffd96b,#f5a21d);color:#3a2200;display:grid;place-items:center;font-size:1.4rem;font-weight:700}
+#hello{font-weight:700;font-size:1.15rem}
+main{padding:14px 14px 100px;max-width:460px;margin:auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:14px}
+h2{font-size:1.05rem;margin:0 0 10px;color:var(--gold);text-align:right}
+.row{display:flex;gap:10px;align-items:center}.row>button{flex:none}.row.wide>button{flex:1}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.games button{padding:18px 8px;border:3px solid transparent;border-radius:22px}
+.games button b{display:block;font-size:2.2rem;line-height:1.4}
+.games button.sel{border-color:var(--gold);background:linear-gradient(#9a7dff,#6a47e0)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b0820;border-top:1px solid var(--line)}
+nav button{flex:1;background:none;box-shadow:none;border-radius:0;color:#a9a3d6;font-size:.85rem;padding:10px}
+nav button i{display:block;font-style:normal;font-size:1.5rem}
+nav button.sel{color:var(--gold);background:#ffffff12}
+#friends p{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px;border-radius:16px;background:#00000040}
+#friends span{flex:1;text-align:right}#friends button{padding:8px 14px}
+#friends:empty:after{content:"لسه مفيش أصدقاء. ابعت كودك لصاحبك وضيف كوده تحت.";opacity:.7}
+#myid{display:block;font-size:1.5rem;letter-spacing:2px;color:var(--gold);margin-bottom:10px}
+#info{margin:10px 14px 0;padding:10px;border-radius:14px;background:#000000a0;color:var(--gold)}#info:empty{display:none}
+#invite{margin:10px 14px;border-color:var(--gold);background:#4a37a8}
+#cancel{margin-top:10px}
+#game{padding:12px;max-width:460px;margin:auto}
+#status{font-size:1.3rem;font-weight:700;color:var(--gold);margin:6px}
+#score{margin:6px;direction:ltr}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:340px;margin:12px auto;padding:12px;direction:ltr;background:#0b6b4a;border:6px solid #8a5a22;border-radius:22px;box-shadow:0 10px 25px #0008}
+#board .c{aspect-ratio:1;padding:0;background:#fdf6e3;box-shadow:0 4px 0 #b9a97f;font-size:2.8rem;min-width:0;transform:none}
+#board.c4{grid-template-columns:repeat(7,1fr);gap:5px;max-width:420px;padding:8px;background:#1f5fd1;border-color:#123a86}
+#board.c4 .c{border-radius:50%;font-size:2rem;background:#0e0a26;box-shadow:inset 0 3px 6px #000}
+#board .X{color:#e8452c}#board .O{color:#1583c9}
+#board.c4 .X{background:#ff5a3c;color:#ff5a3c}#board.c4 .O{background:#ffd23f;color:#ffd23f}
+#board .win{outline:4px solid var(--gold);animation:pulse .7s infinite alternate}
+@keyframes pulse{to{filter:brightness(1.35)}}
+#log{max-height:140px;min-height:40px;overflow:auto;text-align:right;margin:10px 0}
+#mic.on{background:linear-gradient(#ff7b7b,#d93a4a);box-shadow:0 4px 0 #8a1c29}
 </style>
 </head>
 <body>
-<div id="menu">
-  <p><input id="name" maxlength="20" placeholder="اكتب اسمك"></p>
-  <div id="invite" hidden><p id="invitetext"></p><button id="accept">قبول</button><button id="refuse">رفض</button></div>
-  <p><select id="pick"><option value="xo">XO</option><option value="c4">أربعة في صف</option></select></p>
-  <button id="local">نفس الموبايل</button>
-  <p><b>بلوتوث (قريب)</b><br><button id="bthost">استضيف</button><button id="btjoin">انضم</button></p>
-  <div id="devices"></div>
-  <p><b>إنترنت (بعيد)</b><br><button id="nethost">اعمل أوضة</button></p>
-  <input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin">ادخل</button>
-  <h3>الأصدقاء</h3>
-  <p>كودك: <b id="myid" dir="ltr"></b> <button id="share">ابعته</button></p>
-  <div id="friends"></div>
-  <input id="fid" dir="ltr" maxlength="10" placeholder="كود صاحبك"><input id="fname" maxlength="20" placeholder="اسمه"><button id="add">إضافة</button>
-</div>
+<div id="invite" class="panel" hidden><p id="invitetext"></p><div class="row wide"><button id="accept" class="green">قبول</button><button id="refuse" class="red">رفض</button></div></div>
 <p id="info" aria-live="polite"></p>
+<button id="cancel" class="red" hidden>إلغاء</button>
+<div id="menu">
+  <header><div id="avatar">؟</div><div id="hello"></div></header>
+  <main>
+    <section id="tab-play">
+      <select id="pick" hidden><option value="xo">XO</option><option value="c4">أربعة في صف</option></select>
+      <div class="games"><button data-g="xo" class="sel"><b>❌⭕</b>XO</button><button data-g="c4"><b>🔴🟡</b>أربعة في صف</button></div>
+      <div class="panel"><h2>🌍 العب بالإنترنت</h2>
+        <div class="row wide"><button id="nethost" class="gold">اعمل أوضة</button></div>
+        <p class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin" class="green">ادخل</button></p>
+      </div>
+      <div class="panel"><h2>📶 بلوتوث (من قريب)</h2>
+        <div class="row wide"><button id="bthost">استضيف</button><button id="btjoin">انضم</button></div>
+        <div id="devices"></div>
+      </div>
+      <div class="panel"><h2>📱 لاعبين على نفس الموبايل</h2><div class="row wide"><button id="local">العب</button></div></div>
+    </section>
+    <section id="tab-friends" hidden>
+      <div class="panel"><h2>👥 أصدقائي</h2><div id="friends"></div></div>
+      <div class="panel"><h2>➕ ضيف صديق</h2>
+        <input id="fid" dir="ltr" maxlength="10" placeholder="كود صاحبك">
+        <p class="row"><input id="fname" maxlength="20" placeholder="اسمه"><button id="add" class="green">إضافة</button></p>
+      </div>
+    </section>
+    <section id="tab-me" hidden>
+      <div class="panel"><h2>👤 اسمك</h2><input id="name" maxlength="20" placeholder="اكتب اسمك"></div>
+      <div class="panel"><h2>🔑 كودك</h2><b id="myid" dir="ltr"></b><button id="share" class="gold">ابعته لصاحبك</button></div>
+    </section>
+  </main>
+  <nav><button data-tab="play" class="sel"><i>🎮</i>العب</button><button data-tab="friends"><i>👥</i>الأصدقاء</button><button data-tab="me"><i>👤</i>حسابي</button></nav>
+</div>
 <div id="game" hidden>
   <p id="status"></p>
-  <div id="board"></div>
-  <button id="again">دور جديد</button><button id="leave">خروج</button>
   <p id="score"></p>
-  <div id="chat">
+  <div id="board"></div>
+  <div class="row wide"><button id="again" class="gold">دور جديد</button><button id="leave" class="red">خروج</button></div>
+  <div id="chat" class="panel" style="margin-top:14px">
     <div id="log"></div>
-    <div id="row"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button id="send">إرسال</button><button id="mic" aria-label="المايك">🎤 مقفول</button></div>
+    <p class="row"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button id="send" class="green">إرسال</button></p>
+    <button id="mic">🎤 مقفول</button>
   </div>
 </div>
 <script>/*MQTT*/</script>

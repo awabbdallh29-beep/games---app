@@ -13,7 +13,7 @@ function move(i,who){
   if(!Number.isInteger(i)||i<0||i>=s.b.length||winner()||who!==s.turn)return false;
   if(s.g==='c4'){const [w,h]=SIZE.c4,c=i%w;let r=h-1;while(r>=0&&s.b[r*w+c])r--;if(r<0)return false;i=r*w+c}
   if(s.b[i])return false;
-  s.b[i]=who;if(winner())s[who]++;else s.turn=who==='X'?'O':'X';draw();return true;
+  s.b[i]=who;if(winner()){s[who]++;beep([523,659,784])}else{s.turn=who==='X'?'O':'X';beep([330])}draw();return true;
 }
 function newRound(){s.start=s.start==='X'?'O':'X';s.turn=s.start;s.b=s.b.map(()=>'');draw()}
 
@@ -50,7 +50,7 @@ function receive(m){
 function connected(){linked=true;send({t:'name',name:myName()});$('info').textContent='متصلين ✅';show(true);draw()}
 function lost(){linked=false;peer=null;stopTalk();$('info').textContent='الاتصال اتقطع. اضغط خروج وجرّب تاني'}
 function show(playing){
-  $('game').hidden=!playing;$('menu').hidden=playing;$('chat').hidden=mode==='local';
+  $('game').hidden=!playing;$('cancel').hidden=true;$('menu').hidden=playing;$('chat').hidden=mode==='local';
 }
 function reset(){
   stopTalk();
@@ -59,7 +59,7 @@ function reset(){
   mode=me=peer=null;linked=false;friend='';s=fresh($('pick').value||'xo');cells=[];
   $('log').textContent='';$('devices').textContent='';$('info').textContent='';show(false);
 }
-function begin(m,who){reset();mode=m;me=who}
+function begin(m,who){reset();mode=m;me=who;$('cancel').hidden=m==='local'}
 
 // Bluetooth
 function onBt(event,data){
@@ -163,3 +163,16 @@ $('refuse').onclick=()=>{invite=null;$('invite').hidden=true};
 $('share').onclick=()=>App.share(uid);
 $('myid').textContent=uid;$('name').value=load('name','');$('name').oninput=()=>save('name',$('name').value);
 listFriends();
+
+// Look and sound
+let audio;
+function beep(notes){try{audio=audio||new AudioContext();notes.forEach((f,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.12;
+  o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.11);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.12)})}catch(e){}}
+function profile(){const n=$('name').value.trim();$('hello').textContent=n?'أهلاً '+n:'أهلاً بيك';$('avatar').textContent=n?[...n][0]:'؟'}
+$('name').oninput=()=>{save('name',$('name').value);profile()};profile();
+const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button')];
+function openTab(name){tabs.forEach(b=>{b.className=b.dataset.tab===name?'sel':'';$('tab-'+b.dataset.tab).hidden=b.dataset.tab!==name})}
+tabs.forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
+games.forEach(b=>b.onclick=()=>{$('pick').value=b.dataset.g;games.forEach(x=>x.className=x===b?'sel':'')});
+$('cancel').onclick=reset;
+function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else App.exit()}

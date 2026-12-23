@@ -43,6 +43,9 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "App");
         String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js"));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
+        web.setBackgroundColor(0xFF0E0A26);
+        getWindow().setStatusBarColor(0xFF0E0A26);
+        getWindow().setNavigationBarColor(0xFF0B0820);
         setContentView(web);
     }
 
@@ -157,6 +160,8 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void exit() { finish(); }
+
         @JavascriptInterface public void share(String text) {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(i, "ابعت لصاحبك"));
@@ -251,6 +256,11 @@ public class MainActivity extends Activity {
                 synchronized (this) { playing = false; }
             }
         }).start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        js("appBack");
     }
 
     @Override
