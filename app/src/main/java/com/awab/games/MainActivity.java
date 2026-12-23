@@ -41,7 +41,8 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "App");
-        String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"));
+        String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
+                .replace("/*BOSS*/", Base64.encodeToString(bytes("boss.png"), Base64.NO_WRAP));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
         web.setBackgroundColor(0xFF0E0A26);
         getWindow().setStatusBarColor(0xFF0E0A26);
@@ -50,11 +51,15 @@ public class MainActivity extends Activity {
     }
 
     private String asset(String name) {
+        return new String(bytes(name), StandardCharsets.UTF_8);
+    }
+
+    private byte[] bytes(String name) {
         try (InputStream in = getAssets().open(name)) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            return b.toString("UTF-8");
+            return b.toByteArray();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

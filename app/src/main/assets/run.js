@@ -1,6 +1,7 @@
-// Single-player runner: gather robots, pick gates, beat the slime king
+// Single-player runner: gather robots, pick gates, beat the orc warlord
 (()=>{
 const box=$('run'),cv=$('runcv'),c=cv.getContext('2d'),end=$('runend');
+const bossImg=new Image();bossImg.src=window.BOSS;
 let G=null,raf=0,last=0,W=0,H=0;
 let prof=load('run',{level:1,coins:0,army:0,power:0});
 const startArmy=()=>10+prof.army*3, power=()=>1+prof.power*.15, price=k=>40+prof[k]*30;
@@ -69,7 +70,7 @@ function quad(x1,x2,z1,z2,color){const a=view(z1),b=view(z2);c.fillStyle=color;c
 function dot(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
 function text(t,x,y,size,color='#fff'){c.font='bold '+size+'px sans-serif';c.direction=/[\u0600-\u06FF]/.test(t)?'rtl':'ltr';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#0009';c.strokeText(t,x,y);c.fillStyle=color;c.fillText(t,x,y)}
 function robot(x,y,r){c.fillStyle='#2aa8ff';c.fillRect(x-r,y-r,r*2,r*1.8);dot(x,y-r*1.6,r*.8,'#bfe9ff');dot(x,y-r*1.6,r*.3,'#0b3b66')}
-function slime(x,y,r){dot(x,y-r*.6,r,'#8bd12f');dot(x-r*.35,y-r*.8,r*.18,'#122');dot(x+r*.35,y-r*.8,r*.18,'#122')}
+function orc(x,y,h){const w=h*(bossImg.width/bossImg.height||.64);c.drawImage(bossImg,x-w/2,y-h,w,h)}
 const spot=i=>{const d=Math.sqrt(i),a=i*2.4;return[Math.cos(a)*d,Math.sin(a)*d]};
 
 function draw(){
@@ -86,9 +87,10 @@ function draw(){
       text((g.op==='x'?'×':g.op)+g.v,sx(x,k),p.y-h*.3,Math.max(10,38*k))});
     else if(it.t==='spike')for(let i=0;i<5;i++){const x=sx(it.side*(.12+i*.19),k),r=W*.04*k;c.fillStyle='#e6e8f2';c.beginPath();c.moveTo(x-r,p.y);c.lineTo(x,p.y-r*2.2);c.lineTo(x+r,p.y);c.fill()}
     else if(it.t==='shield')text('🛡️',sx(it.side*.5,k),p.y,44*k);
-    else if(it.t==='foe'){for(let i=Math.min(40,Math.ceil(it.hp))-1;i>=0;i--){const [a,b]=spot(i);slime(sx(a*.09,k),p.y+b*7*k,11*k)}
-      text(Math.ceil(it.hp),sx(0,k),p.y-55*k,Math.max(12,30*k),'#ff8a8a')}
-    else{const r=W*.2*k;slime(sx(0,k),p.y,r);text('👑',sx(0,k),p.y-r*1.5,r*.9);text(Math.ceil(it.hp),sx(0,k),p.y-r*2.5,Math.max(14,34*k),'#ff8a8a')}
+    else if(it.t==='foe'){[...Array(Math.min(30,Math.ceil(it.hp))).keys()].map(spot).sort((a,b)=>a[1]-b[1]).forEach(([a,b])=>orc(sx(a*.11,k),p.y+b*11*k,52*k));
+      text(Math.ceil(it.hp),sx(0,k),p.y-88*k,Math.max(12,30*k),'#ff8a8a')}
+    else{const h=H*.42*k,w=h*(bossImg.width/bossImg.height||.64),y=p.y-h+Math.sin(G.time*6)*4*k;c.drawImage(bossImg,sx(0,k)-w/2,y,w,h);
+      text('أورك الحديد',sx(0,k),y-30*k-8,Math.max(12,24*k),'#ffc94d');text(Math.ceil(it.hp),sx(0,k),y-2,Math.max(14,30*k),'#ff8a8a')}
   }
   const p=view(0),px=sx(G.x,1);
   if(G.shot){const q=view(G.shot.z);c.strokeStyle='#ffe66d';c.lineWidth=2;
