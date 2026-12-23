@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "App");
-        String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js"));
+        String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
         web.setBackgroundColor(0xFF0E0A26);
         getWindow().setStatusBarColor(0xFF0E0A26);
