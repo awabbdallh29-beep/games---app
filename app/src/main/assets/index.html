@@ -26,7 +26,13 @@ h2{font-size:1.05rem;margin:0 0 10px;color:var(--gold);text-align:right}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 .games button{padding:18px 8px;border:3px solid transparent;border-radius:22px}
 .games button b{display:block;font-size:2.2rem;line-height:1.4}
-.games small{display:block;opacity:.7;font-weight:400}#runbtn{grid-column:1/-1;background:linear-gradient(#2aa8ff,#1767b8)}#gametitle{margin:0;flex:1;text-align:center;font-size:1.3rem}
+.games small{display:block;opacity:.7;font-weight:400}.games svg{width:76px;height:76px;display:block;margin:0 auto 6px;filter:drop-shadow(0 4px 6px #0008)}.games b{font-size:1.05rem!important}
+.games button[data-g=run]{grid-column:1/-1;background:linear-gradient(#2aa8ff,#1767b8)}
+.logo svg{width:150px;height:150px;filter:drop-shadow(0 10px 18px #000a)}#gametitle{margin:10px 0 18px;font-size:2rem;color:var(--gold)}
+body.in header,body.in nav{display:none}body.in main{padding-bottom:20px}
+body.g-run{background:radial-gradient(circle at 50% 0,#1767b8,#0b2447 60%,#061226) fixed}
+body.g-xo{background:radial-gradient(circle at 50% 0,#8a2d6b,#3a1f5c 60%,#170b2b) fixed}
+body.g-c4{background:radial-gradient(circle at 50% 0,#2f7be8,#123a86 60%,#08163a) fixed}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b0820;border-top:1px solid var(--line)}
 nav button{flex:1;background:none;box-shadow:none;border-radius:0;color:#a9a3d6;font-size:.85rem;padding:10px}
 nav button i{display:block;font-style:normal;font-size:1.5rem}
@@ -66,12 +72,18 @@ nav button.sel{color:var(--gold);background:#ffffff12}
   <main>
     <section id="tab-play">
       <select id="pick" hidden><option value="xo">XO</option><option value="c4">أربعة في صف</option></select>
-      <div id="hub"><h2>🎮 الألعاب</h2><div class="games">
-        <button id="runbtn"><b>🤖</b>جيش الروبوتات<small>لاعب واحد</small></button>
-        <button data-g="xo"><b>❌⭕</b>XO<small>لاعبين</small></button>
-        <button data-g="c4"><b>🔴🟡</b>أربعة في صف<small>لاعبين</small></button>
+      <div id="hub"><h2>🎮 مكتبة الألعاب</h2><div class="games">
+        <button data-g="run"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1767b8"/><path d="M50 14v12" stroke="#bfe9ff" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#ffc94d"/><rect x="22" y="26" width="56" height="44" rx="14" fill="#bfe9ff"/><circle cx="38" cy="47" r="8" fill="#0b3b66"/><circle cx="62" cy="47" r="8" fill="#0b3b66"/><rect x="30" y="74" width="40" height="14" rx="6" fill="#ffc94d"/></svg><b>جيش الروبوتات</b><small>لاعب واحد</small></button>
+        <button data-g="xo"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#3a1f5c"/><path d="M17 33l30 34M47 33L17 67" stroke="#ff7a59" stroke-width="10" stroke-linecap="round"/><circle cx="71" cy="50" r="16" fill="none" stroke="#4dd4ff" stroke-width="10"/></svg><b>XO</b><small>لاعبين</small></button>
+        <button data-g="c4"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg><b>أربعة في صف</b><small>لاعبين</small></button>
       </div></div>
-      <div id="modes" hidden><div class="row"><button id="toHub">➜ الألعاب</button><h2 id="gametitle"></h2></div><p></p>
+      <div id="modes" hidden><div class="row"><button id="toHub">➜ الرئيسية</button></div>
+        <div id="logo-run" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1767b8"/><path d="M50 14v12" stroke="#bfe9ff" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#ffc94d"/><rect x="22" y="26" width="56" height="44" rx="14" fill="#bfe9ff"/><circle cx="38" cy="47" r="8" fill="#0b3b66"/><circle cx="62" cy="47" r="8" fill="#0b3b66"/><rect x="30" y="74" width="40" height="14" rx="6" fill="#ffc94d"/></svg></div>
+        <div id="logo-xo" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#3a1f5c"/><path d="M17 33l30 34M47 33L17 67" stroke="#ff7a59" stroke-width="10" stroke-linecap="round"/><circle cx="71" cy="50" r="16" fill="none" stroke="#4dd4ff" stroke-width="10"/></svg></div>
+        <div id="logo-c4" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg></div>
+        <h1 id="gametitle"></h1>
+        <div id="runmenu" class="panel" hidden><p id="runinfo"></p><div class="row wide"><button id="runplay" class="gold">▶ ابدأ المعركة</button></div></div>
+        <div id="duo">
       <div class="panel"><h2>🌍 العب بالإنترنت</h2>
         <div class="row wide"><button id="nethost" class="gold">اعمل أوضة</button></div>
         <p class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin" class="green">ادخل</button></p>
@@ -81,6 +93,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
         <div id="devices"></div>
       </div>
       <div class="panel"><h2>📱 لاعبين على نفس الموبايل</h2><div class="row wide"><button id="local">العب</button></div></div>
+        </div>
       </div>
     </section>
     <section id="tab-friends" hidden>

@@ -171,10 +171,18 @@ function beep(notes){try{audio=audio||new AudioContext();notes.forEach((f,i)=>{c
 function profile(){const n=$('name').value.trim();$('hello').textContent=n?'أهلاً '+n:'أهلاً بيك';$('avatar').textContent=n?[...n][0]:'؟'}
 $('name').oninput=()=>{save('name',$('name').value);profile()};profile();
 const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button[data-g]')];
-function showHub(yes){$('hub').hidden=!yes;$('modes').hidden=yes}
+const NAMES={run:'جيش الروبوتات',xo:'XO',c4:'أربعة في صف'};
+function showHub(yes){$('hub').hidden=!yes;$('modes').hidden=yes;if(yes)document.body.className=''}
+function openGame(g){
+  document.body.className='in g-'+g;$('gametitle').textContent=NAMES[g];
+  for(const k in NAMES)$('logo-'+k).hidden=k!==g;
+  $('runmenu').hidden=g!=='run';$('duo').hidden=g==='run';
+  if(g==='run')runInfo();else $('pick').value=g;
+  showHub(false);
+}
 $('toHub').onclick=()=>showHub(true);
 function openTab(name){tabs.forEach(b=>{b.className=b.dataset.tab===name?'sel':'';$('tab-'+b.dataset.tab).hidden=b.dataset.tab!==name})}
 tabs.forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
-games.forEach(b=>b.onclick=()=>{$('pick').value=b.dataset.g;$('gametitle').textContent=b.dataset.g==='c4'?'أربعة في صف':'XO';showHub(false)});
+games.forEach(b=>b.onclick=()=>openGame(b.dataset.g));
 $('cancel').onclick=reset;
 function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else if(!$('modes').hidden)showHub(true);else App.exit()}

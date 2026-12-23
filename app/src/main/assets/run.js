@@ -109,9 +109,10 @@ cv.onpointerdown=cv.onpointermove=steer;
 function open(){
   $('menu').hidden=true;box.hidden=false;W=cv.width=innerWidth;H=cv.height=innerHeight;start();
 }
-function close(){cancelAnimationFrame(raf);G=null;box.hidden=true;$('menu').hidden=false}
-$('runbtn').onclick=open;$('runexit').onclick=close;$('runout').onclick=close;$('rungo').onclick=start;
+function close(){cancelAnimationFrame(raf);G=null;box.hidden=true;$('menu').hidden=false;runInfo()}
+$('runplay').onclick=open;$('runexit').onclick=close;$('runout').onclick=close;$('rungo').onclick=start;
 $('buyarmy').onclick=()=>buy('army');$('buypower').onclick=()=>buy('power');
 const back=appBack;appBack=()=>G?close():back();
+window.runInfo=()=>{$('runinfo').textContent='المرحلة '+prof.level+'  •  🪙 '+prof.coins};
 window.runState=()=>G;window.runStep=dt=>{if(!G.over)update(dt)};
 })();
