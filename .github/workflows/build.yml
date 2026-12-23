@@ -17,6 +17,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Keep one signing key so updates install over the old app
+        run: |
+          if [ ! -f app/app.keystore ]; then
+            keytool -genkeypair -keystore app/app.keystore -storepass android -keypass android -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname CN=games
+            git config user.name github-actions
+            git config user.email github-actions@github.com
+            git add app/app.keystore
+            git commit -m "Add app signing key"
+            git push
+          fi
       - run: curl -fsSL https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js -o app/src/main/assets/mqtt.min.js
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk games.apk

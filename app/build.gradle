@@ -2,6 +2,14 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.awab.games'
     compileSdk 35
+    signingConfigs {
+        debug {
+            storeFile file('app.keystore')
+            storePassword 'android'
+            keyAlias 'key'
+            keyPassword 'android'
+        }
+    }
     defaultConfig {
         applicationId 'com.awab.games'
         minSdk 24

@@ -15,16 +15,23 @@ button{margin:3px}
 .X{color:var(--x)}.O{color:var(--o)}.win{outline:4px solid currentColor}
 #log{max-height:160px;overflow:auto;text-align:right;margin:8px 0}
 #row{display:flex;gap:6px}#text{flex:1;min-width:0}
-#mic{touch-action:none;user-select:none}#mic.on{background:var(--x);color:#fff}
+select{font:inherit;padding:10px;border-radius:12px}#invite{border:2px solid var(--o);border-radius:12px}#board.c4{grid-template-columns:repeat(7,1fr);gap:4px;max-width:360px}#board.c4 .c{font-size:1.6rem;border-radius:50%}#mic.on{background:var(--x);color:#fff}
 </style>
 </head>
 <body>
 <div id="menu">
+  <p><input id="name" maxlength="20" placeholder="اكتب اسمك"></p>
+  <div id="invite" hidden><p id="invitetext"></p><button id="accept">قبول</button><button id="refuse">رفض</button></div>
+  <p><select id="pick"><option value="xo">XO</option><option value="c4">أربعة في صف</option></select></p>
   <button id="local">نفس الموبايل</button>
   <p><b>بلوتوث (قريب)</b><br><button id="bthost">استضيف</button><button id="btjoin">انضم</button></p>
   <div id="devices"></div>
   <p><b>إنترنت (بعيد)</b><br><button id="nethost">اعمل أوضة</button></p>
   <input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin">ادخل</button>
+  <h3>الأصدقاء</h3>
+  <p>كودك: <b id="myid" dir="ltr"></b> <button id="share">ابعته</button></p>
+  <div id="friends"></div>
+  <input id="fid" dir="ltr" maxlength="10" placeholder="كود صاحبك"><input id="fname" maxlength="20" placeholder="اسمه"><button id="add">إضافة</button>
 </div>
 <p id="info" aria-live="polite"></p>
 <div id="game" hidden>
@@ -34,7 +41,7 @@ button{margin:3px}
   <p id="score"></p>
   <div id="chat">
     <div id="log"></div>
-    <div id="row"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button id="send">إرسال</button><button id="mic">🎤</button></div>
+    <div id="row"><input id="text" maxlength="300" placeholder="اكتب رسالة"><button id="send">إرسال</button><button id="mic" aria-label="المايك">🎤 مقفول</button></div>
   </div>
 </div>
 <script>/*MQTT*/</script>

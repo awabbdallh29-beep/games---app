@@ -2,6 +2,8 @@ package com.awab.games;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
+import android.media.audiofx.AcousticEchoCanceler;
 import android.bluetooth.*;
 import android.content.pm.PackageManager;
 import android.media.*;
@@ -25,16 +27,19 @@ public class MainActivity extends Activity {
     private BluetoothSocket socket;
     private OutputStream out;
     private int generation;
+    private static final int CHUNK = 480; // 60 ms
     private volatile boolean recording;
-    private AudioTrack track;
+    private volatile int recorder;
+    private boolean playing;
+    private final Queue<byte[]> queue = new ConcurrentLinkedQueue<>();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
-    private final ExecutorService player = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "App");
         String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js"));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
@@ -152,25 +157,38 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void share(String text) {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(i, "ابعت لصاحبك"));
+        }
+
         @JavascriptInterface public boolean recStart() {
             if (!allowed(Manifest.permission.RECORD_AUDIO)) return false;
             if (recording) return true;
             recording = true;
+            final int mine = ++recorder;
             new Thread(() -> {
                 int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
-                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 6400));
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, CHUNK * 4));
+                AcousticEchoCanceler echo = null;
                 try {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        echo = AcousticEchoCanceler.create(r.getAudioSessionId());
+                        if (echo != null) echo.setEnabled(true);
+                    }
                     r.startRecording();
-                    byte[] buf = new byte[3200];
-                    while (recording) {
-                        int n = r.read(buf, 0, buf.length);
+                    short[] pcm = new short[CHUNK];
+                    while (recording && mine == recorder) {
+                        int n = r.read(pcm, 0, CHUNK);
                         if (n <= 0) break;
-                        js("onAudio", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
+                        byte[] small = new byte[n];
+                        for (int i = 0; i < n; i++) small[i] = encode(pcm[i]);
+                        js("onAudio", Base64.encodeToString(small, Base64.NO_WRAP));
                     }
                 } catch (IllegalStateException ignored) {
                 } finally {
-                    recording = false;
+                    if (echo != null) echo.release();
                     r.release();
                 }
             }).start();
@@ -180,24 +198,72 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void recStop() { recording = false; }
 
         @JavascriptInterface public void play(String data) {
-            player.execute(() -> {
-                try {
-                    byte[] pcm = Base64.decode(data, Base64.NO_WRAP);
-                    if (track == null) {
-                        track = new AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO,
-                                AudioFormat.ENCODING_PCM_16BIT, 6400, AudioTrack.MODE_STREAM);
-                        track.play();
+            try {
+                queue.add(Base64.decode(data, Base64.NO_WRAP));
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            // drop old audio instead of falling behind
+            while (queue.size() > 6) queue.poll();
+            startPlayer();
+        }
+    }
+
+    // G.711 mu-law: half the data of 16-bit sound
+    private static byte encode(short sample) {
+        int sign = sample < 0 ? 0x80 : 0;
+        int v = Math.min(Math.abs((int) sample), 32635) + 132;
+        int exp = 31 - Integer.numberOfLeadingZeros(v) - 7;
+        return (byte) ~(sign | (exp << 4) | ((v >> (exp + 3)) & 0x0F));
+    }
+
+    private static short decode(byte b) {
+        int u = ~b & 0xFF;
+        int v = ((((u & 0x0F) << 3) + 132) << ((u >> 4) & 7)) - 132;
+        return (short) ((u & 0x80) != 0 ? -v : v);
+    }
+
+    // Feeds the speaker without gaps (silence when nothing arrived), stops after 3s of quiet.
+    private synchronized void startPlayer() {
+        if (playing) return;
+        playing = true;
+        new Thread(() -> {
+            int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            AudioTrack track = new AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, CHUNK * 2), AudioTrack.MODE_STREAM);
+            try {
+                track.play();
+                short[] silence = new short[CHUNK];
+                for (int quiet = 0; quiet < 50; ) {
+                    byte[] in = queue.poll();
+                    short[] pcm = silence;
+                    if (in == null) quiet++;
+                    else {
+                        quiet = 0;
+                        pcm = new short[in.length];
+                        for (int i = 0; i < in.length; i++) pcm[i] = decode(in[i]);
                     }
                     track.write(pcm, 0, pcm.length);
-                } catch (IllegalArgumentException | IllegalStateException ignored) {}
-            });
-        }
+                }
+            } catch (IllegalStateException ignored) {
+            } finally {
+                track.release();
+                synchronized (this) { playing = false; }
+            }
+        }).start();
     }
 
     @Override
     protected void onStop() {
         recording = false;
+        js("appHidden");
         super.onStop();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        js("appShown");
     }
 
     @Override
