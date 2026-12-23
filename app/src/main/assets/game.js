@@ -170,9 +170,11 @@ function beep(notes){try{audio=audio||new AudioContext();notes.forEach((f,i)=>{c
   o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.11);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.12)})}catch(e){}}
 function profile(){const n=$('name').value.trim();$('hello').textContent=n?'أهلاً '+n:'أهلاً بيك';$('avatar').textContent=n?[...n][0]:'؟'}
 $('name').oninput=()=>{save('name',$('name').value);profile()};profile();
-const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button')];
+const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button[data-g]')];
+function showHub(yes){$('hub').hidden=!yes;$('modes').hidden=yes}
+$('toHub').onclick=()=>showHub(true);
 function openTab(name){tabs.forEach(b=>{b.className=b.dataset.tab===name?'sel':'';$('tab-'+b.dataset.tab).hidden=b.dataset.tab!==name})}
 tabs.forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
-games.forEach(b=>b.onclick=()=>{$('pick').value=b.dataset.g;games.forEach(x=>x.className=x===b?'sel':'')});
+games.forEach(b=>b.onclick=()=>{$('pick').value=b.dataset.g;$('gametitle').textContent=b.dataset.g==='c4'?'أربعة في صف':'XO';showHub(false)});
 $('cancel').onclick=reset;
-function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else App.exit()}
+function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else if(!$('modes').hidden)showHub(true);else App.exit()}

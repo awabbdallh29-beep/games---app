@@ -26,7 +26,7 @@ h2{font-size:1.05rem;margin:0 0 10px;color:var(--gold);text-align:right}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 .games button{padding:18px 8px;border:3px solid transparent;border-radius:22px}
 .games button b{display:block;font-size:2.2rem;line-height:1.4}
-.games button.sel{border-color:var(--gold);background:linear-gradient(#9a7dff,#6a47e0)}
+.games small{display:block;opacity:.7;font-weight:400}#runbtn{grid-column:1/-1;background:linear-gradient(#2aa8ff,#1767b8)}#gametitle{margin:0;flex:1;text-align:center;font-size:1.3rem}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b0820;border-top:1px solid var(--line)}
 nav button{flex:1;background:none;box-shadow:none;border-radius:0;color:#a9a3d6;font-size:.85rem;padding:10px}
 nav button i{display:block;font-style:normal;font-size:1.5rem}
@@ -66,8 +66,12 @@ nav button.sel{color:var(--gold);background:#ffffff12}
   <main>
     <section id="tab-play">
       <select id="pick" hidden><option value="xo">XO</option><option value="c4">أربعة في صف</option></select>
-      <div class="panel"><h2>🤖 جديد: جيش الروبوتات</h2><div class="row wide"><button id="runbtn" class="gold">ابدأ المعركة</button></div></div>
-      <div class="games"><button data-g="xo" class="sel"><b>❌⭕</b>XO</button><button data-g="c4"><b>🔴🟡</b>أربعة في صف</button></div>
+      <div id="hub"><h2>🎮 الألعاب</h2><div class="games">
+        <button id="runbtn"><b>🤖</b>جيش الروبوتات<small>لاعب واحد</small></button>
+        <button data-g="xo"><b>❌⭕</b>XO<small>لاعبين</small></button>
+        <button data-g="c4"><b>🔴🟡</b>أربعة في صف<small>لاعبين</small></button>
+      </div></div>
+      <div id="modes" hidden><div class="row"><button id="toHub">➜ الألعاب</button><h2 id="gametitle"></h2></div><p></p>
       <div class="panel"><h2>🌍 العب بالإنترنت</h2>
         <div class="row wide"><button id="nethost" class="gold">اعمل أوضة</button></div>
         <p class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="كود الأوضة"><button id="netjoin" class="green">ادخل</button></p>
@@ -77,6 +81,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
         <div id="devices"></div>
       </div>
       <div class="panel"><h2>📱 لاعبين على نفس الموبايل</h2><div class="row wide"><button id="local">العب</button></div></div>
+      </div>
     </section>
     <section id="tab-friends" hidden>
       <div class="panel"><h2>👥 أصدقائي</h2><div id="friends"></div></div>
