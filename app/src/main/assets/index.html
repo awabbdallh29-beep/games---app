@@ -57,7 +57,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
 @keyframes pulse{to{filter:brightness(1.35)}}
 #log{max-height:140px;min-height:40px;overflow:auto;text-align:right;margin:10px 0}
 #mic.on{background:linear-gradient(#ff7b7b,#d93a4a);box-shadow:0 4px 0 #8a1c29}
-#run{position:fixed;inset:0;touch-action:none}#runcv{display:block}
+#run{position:fixed;inset:0;touch-action:none}#runcv,#runhud{position:absolute;top:0;left:0;display:block}
 #runexit{position:absolute;top:10px;left:10px;padding:8px 14px}
 #runend{position:absolute;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:20px}
 #runend .panel{width:100%;max-width:340px;background:#2a1f66}#runend h2{text-align:center;font-size:1.6rem}#runend button{display:block;width:100%;margin:10px 0}
@@ -121,13 +121,13 @@ nav button.sel{color:var(--gold);background:#ffffff12}
     <button id="mic">🎤 مقفول</button>
   </div>
 </div>
-<div id="run" hidden><canvas id="runcv"></canvas><button id="runexit" class="red">✕</button>
+<div id="run" hidden><canvas id="runcv"></canvas><canvas id="runhud"></canvas><button id="runexit" class="red">✕</button>
   <div id="runend" hidden><div class="panel"><h2 id="runtitle"></h2><p id="runtext"></p><p id="coins"></p>
     <button id="buyarmy"></button><button id="buypower"></button><button id="rungo" class="green"></button><button id="runout" class="red">القايمة</button></div></div>
 </div>
 <script>/*MQTT*/</script>
 <script>/*GAME*/</script>
-<script>window.BOSS="data:image/png;base64,/*BOSS*/"</script>
+<script>window.ORC={small:"/*ORCS*/",big:"/*ORCB*/"}</script>
 <script>/*RUN*/</script>
 </body>
 </html>

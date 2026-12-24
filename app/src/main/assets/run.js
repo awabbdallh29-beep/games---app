@@ -1,7 +1,6 @@
 // Single-player runner: gather robots, pick gates, beat the orc warlord
 (()=>{
-const box=$('run'),cv=$('runcv'),c=cv.getContext('2d'),end=$('runend');
-const bossImg=new Image();bossImg.src=window.BOSS;
+const box=$('run'),cv=$('runcv'),end=$('runend');
 let G=null,raf=0,last=0,W=0,H=0;
 let prof=load('run',{level:1,coins:0,army:0,power:0});
 const startArmy=()=>10+prof.army*3, power=()=>1+prof.power*.15, price=k=>40+prof[k]*30;
@@ -63,42 +62,119 @@ function update(dt){
   }
   G.shot=shooting;
 }
-const view=z=>{const k=1/(1+Math.max(z,-3)*.09);return{k,y:H*.14+(H*.66)*k}};
-const sx=(x,k)=>W/2+x*W*.47*k;
-function quad(x1,x2,z1,z2,color){const a=view(z1),b=view(z2);c.fillStyle=color;c.beginPath();
-  c.moveTo(sx(x1,a.k),a.y);c.lineTo(sx(x2,a.k),a.y);c.lineTo(sx(x2,b.k),b.y);c.lineTo(sx(x1,b.k),b.y);c.fill()}
-function dot(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
-function text(t,x,y,size,color='#fff'){c.font='bold '+size+'px sans-serif';c.direction=/[\u0600-\u06FF]/.test(t)?'rtl':'ltr';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#0009';c.strokeText(t,x,y);c.fillStyle=color;c.fillText(t,x,y)}
-function robot(x,y,r){c.fillStyle='#2aa8ff';c.fillRect(x-r,y-r,r*2,r*1.8);dot(x,y-r*1.6,r*.8,'#bfe9ff');dot(x,y-r*1.6,r*.3,'#0b3b66')}
-function orc(x,y,h){const w=h*(bossImg.width/bossImg.height||.64);c.drawImage(bossImg,x-w/2,y-h,w,h)}
+// ---- 3D (plain WebGL), third-person camera behind the army ----
+const gl=cv.getContext('webgl',{antialias:true}),hud=$('runhud'),c=hud.getContext('2d');
+const VS=`attribute vec3 p,n,col;uniform mat4 vp;uniform vec3 at,size,eye;uniform float turn;varying vec3 vc;varying float fog;
+void main(){float s=sin(turn),k=cos(turn);mat3 r=mat3(k,0.,-s,0.,1.,0.,s,0.,k);vec3 w=r*(p*size)+at;vec3 m=normalize(r*(n/size));
+if(dot(m,eye-w)<0.)m=-m;float d=max(dot(m,normalize(vec3(-.35,.8,.55))),0.);vc=col*(.45+.7*d);fog=clamp((length(eye-w)-18.)/32.,0.,1.);gl_Position=vp*vec4(w,1.);}`;
+const FS=`precision mediump float;uniform float alpha;uniform vec3 tint;varying vec3 vc;varying float fog;
+void main(){gl_FragColor=vec4(mix(vc*tint,vec3(.24,.16,.45),fog),alpha);}`;
+let U,A,M;
+function mesh(tris){ // tris: [[a,b,c,color]]
+  const d=new Float32Array(tris.length*27);let i=0;
+  for(const [a,b,e,col] of tris){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[e[0]-a[0],e[1]-a[1],e[2]-a[2]];
+    const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n)||1;
+    for(const q of [a,b,e]){d.set(q,i);d.set([n[0]/l,n[1]/l,n[2]/l],i+3);d.set(col,i+6);i+=9}}
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return{buf,n:tris.length*3};
+}
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+function cuboid(x,y,z,w,h,d,color){const col=hex(color),p=i=>[x+(i&1?w:-w)/2,y+(i&2?h:-h)/2,z+(i&4?d:-d)/2];
+  return[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]].flatMap(([a,b,e,f])=>[[p(a),p(b),p(e),col],[p(a),p(e),p(f),col]])}
+function pyramid(r,h,color){const col=hex(color),q=[[-r,0,-r],[r,0,-r],[r,0,r],[-r,0,r]];return q.map((a,i)=>[a,q[(i+1)%4],[0,h,0],col])}
+function orcMesh(b64){const raw=atob(b64),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);
+  const s=new Int16Array(u.buffer),cols=[hex('#a08a76'),hex('#7fbf4a')],tris=[];
+  for(let i=0;i<s.length;i+=12){const v=k=>[s[i+k*4]/10000,s[i+k*4+1]/10000+.95,s[i+k*4+2]/10000];tris.push([v(0),v(1),v(2),cols[s[i+3]]])}
+  return mesh(tris)}
+function setup(){
+  const pr=gl.createProgram();
+  for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(pr,s)}
+  gl.linkProgram(pr);gl.useProgram(pr);
+  U={};for(const n of ['vp','at','size','eye','turn','alpha','tint'])U[n]=gl.getUniformLocation(pr,n);
+  A=['p','n','col'].map(n=>{const a=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(a);return a});
+  const dark='#1b2f55';
+  M={
+    cube:mesh(cuboid(0,0,0,1,1,1,'#ffffff')),
+    spike:mesh(pyramid(.22,.9,'#e6e8f2')),
+    gem:mesh([...pyramid(.45,.6,'#7ff6ff'),...pyramid(.45,-.6,'#3fc8ff')]),
+    body:mesh([...cuboid(0,.62,0,.5,.5,.34,'#2aa8ff'),...cuboid(0,1.12,0,.42,.36,.36,'#bfe9ff'),...cuboid(0,1.14,-.19,.3,.1,.02,'#0b3b66'),
+      ...cuboid(0,.66,.23,.32,.32,.14,'#ffc94d'),...cuboid(0,1.4,0,.05,.2,.05,dark),...cuboid(0,1.52,0,.11,.11,.11,'#ffc94d'),
+      ...cuboid(-.33,.6,0,.12,.46,.14,dark),...cuboid(.33,.6,0,.12,.46,.14,dark)]),
+    leg:mesh(cuboid(0,-.18,0,.15,.38,.18,dark)),
+    orcS:orcMesh(window.ORC.small),orcB:orcMesh(window.ORC.big)
+  };
+  gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+}
+function put(m,x,y,z,sx=1,sy=sx,sz=sx,turn=0,alpha=1,tint=[1,1,1]){
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.buf);A.forEach((a,i)=>gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12));
+  gl.uniform3f(U.at,x,y,z);gl.uniform3f(U.size,sx,sy,sz);gl.uniform1f(U.turn,turn);gl.uniform1f(U.alpha,alpha);gl.uniform3fv(U.tint,tint);
+  gl.drawArrays(gl.TRIANGLES,0,m.n);
+}
+const block=(x,y,z,w,h,d,color,alpha)=>put(M.cube,x,y,z,w,h,d,0,alpha,hex(color));
+function robot(x,z,s,phase){
+  const step=Math.sin(G.time*11+phase),y=.38*s+Math.abs(step)*.07*s;
+  put(M.body,x,y-.02*s,z,s);
+  put(M.leg,x-.13*s,y+.36*s,z+step*.14*s,s);put(M.leg,x+.13*s,y+.36*s,z-step*.14*s,s);
+}
+let vp;
+function camera(eye,target){
+  const sub=(a,b)=>a.map((v,i)=>v-b[i]),norm=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)},dotp=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const f=norm(sub(target,eye)),r=norm(cross(f,[0,1,0])),u=cross(r,f),t=1/Math.tan(33*Math.PI/180),a=t/(W/H),near=.5,far=90;
+  const A1=-(far+near)/(far-near),B=-2*far*near/(far-near),tx=-dotp(r,eye),ty=-dotp(u,eye),tz=dotp(f,eye);
+  vp=new Float32Array([a*r[0],t*u[0],-A1*f[0],f[0], a*r[1],t*u[1],-A1*f[1],f[1], a*r[2],t*u[2],-A1*f[2],f[2], a*tx,t*ty,A1*tz+B,-tz]);
+  gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3fv(U.eye,eye);
+}
+function label(t,x,y,z,size,color='#fff'){
+  const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];if(w<=0)return;
+  const px=((vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w+1)*W/2,py=(1-(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w)*H/2;
+  text(t,px,py,size,color);
+}
+function text(t,x,y,size,color='#fff'){c.font='bold '+size+'px sans-serif';c.direction=/[\u0600-\u06FF]/.test(t)?'rtl':'ltr';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#000b';c.strokeText(t,x,y);c.fillStyle=color;c.fillText(t,x,y)}
 const spot=i=>{const d=Math.sqrt(i),a=i*2.4;return[Math.cos(a)*d,Math.sin(a)*d]};
+const ROAD=3;
 
 function draw(){
-  const sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#0b0826');sky.addColorStop(.25,'#4a2f86');sky.addColorStop(1,'#10304d');
-  c.fillStyle=sky;c.fillRect(0,0,W,H);
-  for(let i=0;i<40;i++)dot((i*97)%W,(i*53)%(H*.3),1.2,'#fff8');
-  quad(-1.08,1.08,-3,60,'#ffc94d');quad(-1,1,-3,60,'#3a3560');
-  const shift=(G.time*7)%4;
-  for(let z=-shift;z<50;z+=4)quad(-1,1,z,z+2,'#443e70');
+  c.clearRect(0,0,W,H);
+  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(.24,.16,.45,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const px=G.x*ROAD,near=z=>Math.max(9,z);
+  camera([px*.6,5.4,8.2],[px*.45,0,-6]);
+  block(0,-.3,-30,ROAD*2,.6,84,'#6c63ad');
+  const shift=(G.time*7)%6;
+  for(let i=0;i<13;i++){const z=8-i*6+shift;
+    block(0,.01,z,ROAD*2,.02,2.6,'#5a519a');
+    for(const s of [-1,1]){block(s*(ROAD+.15),.25,z,.3,.5,6,i%2?'#ffc94d':'#f5a21d');block(s*(ROAD+1.6),-1,z-3,.7,4.2,.7,'#4a3d8f');block(s*(ROAD+1.6),1.3,z-3,.45,.45,.45,'#4dd4ff')}}
+  const glass=[];
+  for(const it of G.items){
+    if(it.done||it.z>48)continue;
+    const z=-it.z;
+    if(it.t==='gate')it.gates.forEach((g,i)=>{const x=(i?1:-1)*ROAD/2;
+      for(const s of [-1,1])block(x+s*(ROAD/2-.08),1.2,z,.14,2.4,.14,'#ffffff');
+      glass.push([x,z,g])});
+    else if(it.t==='spike')for(let i=0;i<5;i++)put(M.spike,it.side*(.35+i*.55),0,z);
+    else if(it.t==='shield')put(M.gem,it.side*ROAD/2,1,z,1,1,1,G.time*3);
+    else if(it.t==='foe'){const count=Math.min(30,Math.ceil(it.hp));
+      for(let i=0;i<count;i++){const [a,b]=spot(i);put(M.orcS,a*.48,Math.abs(Math.sin(G.time*8+i))*.08,z+b*.48,.66)}}
+    else put(M.orcB,0,Math.abs(Math.sin(G.time*5))*.18,z,2.3,2.3,2.3,Math.sin(G.time*2)*.12);
+  }
+  // the hero leads, the army follows him
+  robot(px,-.4,1.35,0);
+  const army=Math.min(60,G.n-1);
+  for(let i=1;i<=army;i++){const [a,b]=spot(i);robot(px+a*.27,.55+b*.2+Math.sqrt(army)*.16,.55,i)}
+  if(G.shot){const far=-G.shot.z;
+    for(let i=0;i<10;i++){const t=(G.time*2.2+i/10)%1;block(px*(1-t)+((i%5)-2)*.2,.9+t*.3,-1+(far+1)*t,.09,.09,.5,'#ffe66d')}}
+  gl.enable(gl.BLEND);gl.depthMask(false);
+  for(const [x,z,g] of glass.sort((a,b)=>a[1]-b[1]))block(x,1.2,z,ROAD-.2,2.3,.06,g.op==='-'?'#ff5570':'#38b6ff',.55);
+  if(G.shield)put(M.gem,px,1,-.2,3.2,2.4,3.2,G.time,.25);
+  gl.depthMask(true);gl.disable(gl.BLEND);
   for(const it of [...G.items].reverse()){
     if(it.done||it.z>40)continue;
-    const p=view(it.z),k=p.k;
-    if(it.t==='gate')it.gates.forEach((g,i)=>{const x=i?.5:-.5,w=W*.44*k,h=H*.11*k;c.fillStyle=g.op==='-'?'#e8455fcc':'#2f9bffcc';c.fillRect(sx(x,k)-w/2,p.y-h,w,h);
-      text((g.op==='x'?'×':g.op)+g.v,sx(x,k),p.y-h*.3,Math.max(10,38*k))});
-    else if(it.t==='spike')for(let i=0;i<5;i++){const x=sx(it.side*(.12+i*.19),k),r=W*.04*k;c.fillStyle='#e6e8f2';c.beginPath();c.moveTo(x-r,p.y);c.lineTo(x,p.y-r*2.2);c.lineTo(x+r,p.y);c.fill()}
-    else if(it.t==='shield')text('🛡️',sx(it.side*.5,k),p.y,44*k);
-    else if(it.t==='foe'){[...Array(Math.min(30,Math.ceil(it.hp))).keys()].map(spot).sort((a,b)=>a[1]-b[1]).forEach(([a,b])=>orc(sx(a*.11,k),p.y+b*11*k,52*k));
-      text(Math.ceil(it.hp),sx(0,k),p.y-88*k,Math.max(12,30*k),'#ff8a8a')}
-    else{const h=H*.42*k,w=h*(bossImg.width/bossImg.height||.64),y=p.y-h+Math.sin(G.time*6)*4*k;c.drawImage(bossImg,sx(0,k)-w/2,y,w,h);
-      text('أورك الحديد',sx(0,k),y-30*k-8,Math.max(12,24*k),'#ffc94d');text(Math.ceil(it.hp),sx(0,k),y-2,Math.max(14,30*k),'#ff8a8a')}
+    const z=-it.z,size=Math.max(14,Math.min(34,330/(it.z+9)));
+    if(it.t==='gate')it.gates.forEach((g,i)=>label((g.op==='x'?'×':g.op)+g.v,(i?1:-1)*ROAD/2,1.2,z,size*1.2));
+    else if(it.t==='foe')label(Math.ceil(it.hp),0,2,z,size,'#ff9a9a');
+    else if(it.t==='boss'){label('أورك الحديد',0,5.3,z,size*.8,'#ffc94d');label(Math.ceil(it.hp),0,4.6,z,size,'#ff9a9a')}
   }
-  const p=view(0),px=sx(G.x,1);
-  if(G.shot){const q=view(G.shot.z);c.strokeStyle='#ffe66d';c.lineWidth=2;
-    for(let i=0;i<6;i++){const t=(G.time*2.5+i/6)%1,x=px+(i-2.5)*9,tx=sx(0,q.k),y=p.y-30;c.beginPath();c.moveTo(x+(tx-x)*t,y+(q.y-y)*t);c.lineTo(x+(tx-x)*(t+.06),y+(q.y-y)*(t+.06));c.stroke()}}
-  const army=[...Array(Math.min(60,G.n)).keys()].map(spot).sort((a,b)=>a[1]-b[1]);
-  army.forEach(([a,b])=>robot(px+a*11,p.y+b*9,6));
-  if(G.shield){c.strokeStyle='#7ff';c.lineWidth=3;c.beginPath();c.arc(px,p.y-8,100,0,7);c.stroke()}
-  text(G.n,px,p.y-95,28,'#8fd8ff');
+  label(G.n,px+.85,1.3,-.4,26,'#8fd8ff');
   text('المرحلة '+prof.level,W/2,34,20,'#ffc94d');
 }
 function loop(t){
@@ -107,9 +183,14 @@ function loop(t){
   if(!G.over)raf=requestAnimationFrame(loop);
 }
 function steer(e){if(G)G.tx=Math.max(-.75,Math.min(.75,(e.clientX/W-.5)*2.3))}
-cv.onpointerdown=cv.onpointermove=steer;
+hud.onpointerdown=hud.onpointermove=steer;
 function open(){
-  $('menu').hidden=true;box.hidden=false;W=cv.width=innerWidth;H=cv.height=innerHeight;start();
+  if(!gl){$('runinfo').textContent='موبايلك مش بيدعم 3D';return}
+  if(!M)setup();
+  $('menu').hidden=true;box.hidden=false;W=innerWidth;H=innerHeight;
+  const d=Math.min(devicePixelRatio||1,1.6);
+  for(const e of [cv,hud]){e.width=W*d;e.height=H*d;e.style.width=W+'px';e.style.height=H+'px'}
+  c.setTransform(d,0,0,d,0,0);start();
 }
 function close(){cancelAnimationFrame(raf);G=null;box.hidden=true;$('menu').hidden=false;runInfo()}
 $('runplay').onclick=open;$('runexit').onclick=close;$('runout').onclick=close;$('rungo').onclick=start;
