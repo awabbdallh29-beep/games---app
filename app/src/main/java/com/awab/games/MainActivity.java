@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
         String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
                 .replace("/*CLEAVER*/", Base64.encodeToString(bytes("cleaver.bin"), Base64.NO_WRAP))
                 .replace("/*BLADE*/", Base64.encodeToString(bytes("blade.bin"), Base64.NO_WRAP))
+                .replace("/*PALADIN*/", Base64.encodeToString(bytes("paladin.bin"), Base64.NO_WRAP))
+                .replace("/*FROST*/", Base64.encodeToString(bytes("frost.bin"), Base64.NO_WRAP))
                 .replace("/*ORCS*/", Base64.encodeToString(bytes("orc_small.bin"), Base64.NO_WRAP))
                 .replace("/*ORCB*/", Base64.encodeToString(bytes("orc_big.bin"), Base64.NO_WRAP));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
