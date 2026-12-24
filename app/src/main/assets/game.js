@@ -1,4 +1,4 @@
-const SIZE={xo:[3,3,3],c4:[7,6,4]}; // columns, rows, in a row
+const SIZE={xo:[3,3,3],c4:[7,6,4],race:[1,1,1]}; // columns, rows, in a row
 function makeLines([w,h,n]){const out=[];for(let r=0;r<h;r++)for(let c=0;c<w;c++)for(const [dc,dr] of [[1,0],[0,1],[1,1],[-1,1]]){
   const x=c+dc*(n-1),y=r+dr*(n-1);if(x>=0&&x<w&&y<h)out.push([...Array(n).keys()].map(k=>(r+dr*k)*w+c+dc*k))}return out}
 const LINES={xo:makeLines(SIZE.xo),c4:makeLines(SIZE.c4)};
@@ -24,6 +24,7 @@ function build(){
     $('board').appendChild(e);return e});
 }
 function draw(){
+  if(s.g==='race')return;
   if(cells.length!==s.b.length)build();
   const w=winner(),other=friend||'صاحبك';
   cells.forEach((e,i)=>{e.textContent=mark(s.b[i]);e.className='c '+s.b[i]+(w&&w.includes(i)?' win':'')});
@@ -43,12 +44,13 @@ function receive(m){
   else if(m.t==='new')newRound();
   else if(m.t==='chat')say(friend||'صاحبك',String(m.text).slice(0,300));
   else if(m.t==='voice')App.play(m.data);
-  else if(m.t==='state'&&me==='O'&&SIZE[m.s?.g]){s=m.s;draw()}
+  else if(m.t==='state'&&me==='O'&&SIZE[m.s?.g]){s=m.s;if(s.g==='race'){$('game').hidden=true;window.raceLink(false)}else{window.raceEnd();show(true);draw()}}
+  else if(m.t==='r')window.raceMessage(m);
   else if(m.t==='name'){friend=String(m.name).slice(0,20);draw()}
   else if(m.t==='bye')lost();
 }
-function connected(){linked=true;send({t:'name',name:myName()});$('info').textContent='متصلين ✅';show(true);draw()}
-function lost(){linked=false;peer=null;stopTalk();$('info').textContent='الاتصال اتقطع. اضغط خروج وجرّب تاني'}
+function connected(){linked=true;send({t:'name',name:myName()});$('info').textContent='متصلين ✅';if(s.g==='race'){$('cancel').hidden=true;window.raceLink(me==='X')}else{show(true);draw()}}
+function lost(){linked=false;peer=null;stopTalk();if(s.g==='race'){window.raceEnd();reset()}$('info').textContent='الاتصال اتقطع. اضغط خروج وجرّب تاني'}
 function show(playing){
   $('game').hidden=!playing;$('cancel').hidden=true;$('menu').hidden=playing;$('chat').hidden=mode==='local';
 }
@@ -56,7 +58,7 @@ function reset(){
   stopTalk();
   if(mode==='net'&&client){if(linked)send({t:'bye'});client.end();client=null}
   if(mode==='bt')App.btClose();
-  mode=me=peer=null;linked=false;friend='';s=fresh($('pick').value||'xo');cells=[];
+  window.raceEnd?.();mode=me=peer=null;linked=false;friend='';s=fresh($('pick').value||'xo');cells=[];
   $('log').textContent='';$('devices').textContent='';$('info').textContent='';show(false);
 }
 function begin(m,who){reset();mode=m;me=who;$('cancel').hidden=m==='local'}
@@ -137,7 +139,7 @@ hub.on('message',(t,raw)=>{
   let m;try{m=JSON.parse(raw)}catch(e){return}
   const f=friends.find(f=>f.id===m.from);
   if(!f||!/^\d{6}$/.test(m.code)||!SIZE[m.g])return;
-  invite=m;$('invite').hidden=false;$('invitetext').textContent=f.name+' بيدعوك تلعب '+(m.g==='c4'?'أربعة في صف':'XO');
+  invite=m;$('invite').hidden=false;$('invitetext').textContent=f.name+' بيدعوك تلعب '+(m.g==='c4'?'أربعة في صف':m.g==='race'?'تحدي الصحاب (سباق)':'XO');
 });
 function listFriends(){
   $('friends').textContent='';
@@ -158,7 +160,7 @@ $('add').onclick=()=>{
   if(!friends.some(f=>f.id===id)){friends.push({id,name});save('friends',friends);hub.subscribe(P+id)}
   $('fid').value=$('fname').value='';$('info').textContent='اتضاف. خليه يضيف كودك هو كمان';listFriends();
 };
-$('accept').onclick=()=>{if(invite){$('invite').hidden=true;net(invite.code,'O');invite=null}};
+$('accept').onclick=()=>{if(invite){$('invite').hidden=true;openTab('play');openGame(invite.g);net(invite.code,'O');invite=null}};
 $('refuse').onclick=()=>{invite=null;$('invite').hidden=true};
 $('share').onclick=()=>App.share(uid);
 $('myid').textContent=uid;$('name').value=load('name','');$('name').oninput=()=>save('name',$('name').value);
@@ -171,13 +173,14 @@ function beep(notes){try{audio=audio||new AudioContext();notes.forEach((f,i)=>{c
 function profile(){const n=$('name').value.trim();$('hello').textContent=n?'أهلاً '+n:'أهلاً بيك';$('avatar').textContent=n?[...n][0]:'؟'}
 $('name').oninput=()=>{save('name',$('name').value);profile()};profile();
 const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button[data-g]')];
-const NAMES={run:'صيد الأورك',xo:'XO',c4:'أربعة في صف'};
+const NAMES={run:'صيد الأورك',race:'تحدي الصحاب',xo:'XO',c4:'أربعة في صف'};
 function showHub(yes){$('hub').hidden=!yes;$('modes').hidden=yes;if(yes)document.body.className=''}
 function openGame(g){
   document.body.className='in g-'+g;$('gametitle').textContent=NAMES[g];
   for(const k in NAMES)$('logo-'+k).hidden=k!==g;
-  $('runmenu').hidden=g!=='run';$('duo').hidden=g==='run';
+  $('runmenu').hidden=g!=='run';$('duo').hidden=g==='run';$('racemenu').hidden=g!=='race';$('localpanel').hidden=g==='race';
   if(g==='run')runInfo();else $('pick').value=g;
+  if(g==='race')window.raceMenu();
   showHub(false);
 }
 $('toHub').onclick=()=>showHub(true);
@@ -186,3 +189,4 @@ tabs.forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
 games.forEach(b=>b.onclick=()=>openGame(b.dataset.g));
 $('cancel').onclick=reset;
 function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else if(!$('modes').hidden)showHub(true);else App.exit()}
+$('raceplay').onclick=()=>window.raceStart();

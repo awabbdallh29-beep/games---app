@@ -51,7 +51,12 @@ public class MainActivity extends Activity {
                 .replace("/*PALADIN*/", Base64.encodeToString(bytes("paladin.bin"), Base64.NO_WRAP))
                 .replace("/*FROST*/", Base64.encodeToString(bytes("frost.bin"), Base64.NO_WRAP))
                 .replace("/*ORCS*/", Base64.encodeToString(bytes("orc_small.bin"), Base64.NO_WRAP))
-                .replace("/*ORCB*/", Base64.encodeToString(bytes("orc_big.bin"), Base64.NO_WRAP));
+                .replace("/*ORCB*/", Base64.encodeToString(bytes("orc_big.bin"), Base64.NO_WRAP))
+                .replace("/*RACE*/", asset("race.js"))
+                .replace("/*CARV*/", Base64.encodeToString(bytes("car_velocity.bin"), Base64.NO_WRAP))
+                .replace("/*CARA*/", Base64.encodeToString(bytes("car_apex.bin"), Base64.NO_WRAP))
+                .replace("/*CARC*/", Base64.encodeToString(bytes("car_crimson.bin"), Base64.NO_WRAP))
+                .replace("/*CARM*/", Base64.encodeToString(bytes("car_midnight.bin"), Base64.NO_WRAP));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
         web.setBackgroundColor(0xFF0E0A26);
         getWindow().setStatusBarColor(0xFF0E0A26);
