@@ -4,8 +4,9 @@ const box=$('run'),cv=$('runcv'),hud=$('runhud'),end=$('runend');
 const gl=cv.getContext('webgl',{antialias:true}),c=hud.getContext('2d');
 let G=null,M=null,raf=0,last=0,W=0,H=0;
 let prof=load('run',{level:1,coins:0,army:0,power:0});
-const maxHp=()=>100+prof.army*25, damage=()=>20*(1+prof.power*.2), price=k=>40+prof[k]*30;
-const ARENA=18, MAG=30;
+const maxHp=()=>120+prof.army*25, damage=()=>20*(1+prof.power*.2), price=k=>40+prof[k]*30;
+const ARENA=18;
+const ARMS={cleaver:{name:'ساطور',power:2.4,time:.6,reach:2.1,arc:.5},blade:{name:'سيف',power:1.4,time:.4,reach:2.5,arc:.3}}; // arc = min cosine
 const CRATES=[[-6,-5,1.3],[6,-7,1.3],[-8,6,1.6],[7,5,1.2],[0,-11,1.5],[12,-1,1],[-12,-2,1]]; // x,z,half size
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -17,18 +18,19 @@ function collide(o,r){
     if(px>0&&pz>0){if(px<pz)o.x+=dx<0?-px:px;else o.z+=dz<0?-pz:pz}}
 }
 function spawnWave(){
-  G.wave++;const L=prof.level,boss=G.wave===3,n=boss?3:2+G.wave+Math.min(L,6);
+  G.wave++;const L=prof.level,boss=G.wave===3,n=boss?2:2+G.wave+Math.min(Math.floor(L/2),4);
   for(let i=0;i<n+(boss?1:0);i++){
-    const big=boss&&i===0,a=Math.random()*6.283,hp=big?350+L*80:40+L*8;
+    const big=boss&&i===0,a=Math.random()*6.283,hp=big?300+L*50:40+L*5;
     G.orcs.push({x:Math.sin(a)*(ARENA-1),z:Math.cos(a)*(ARENA-1),hp,max:hp,big,face:0,run:Math.random()*6,speed:big?2.4:2.8+Math.min(L,8)*.12+Math.random()*.6,
       cool:.5,punch:0,hit:0,dead:0,wait:i*.9});
   }
   G.banner=2;const mate=G.mate;if(mate.hp<=0){mate.hp=mate.max;mate.x=G.me.x;mate.z=G.me.z+1.5}
 }
 function newGame(){
-  const hero=(x,z)=>({x,z,hp:maxHp(),max:maxHp(),face:Math.PI,run:0,moving:0,fire:0,cool:0});
-  G={me:hero(0,6),mate:hero(-1.6,5),orcs:[],wave:0,kills:0,ammo:MAG,reload:0,yaw:0,pitch:-.19,time:0,over:false,banner:0,flash:0,
-    stick:null,look:null,firing:false,tracers:[]};
+  const hero=(x,z)=>({x,z,hp:maxHp(),max:maxHp(),face:Math.PI,run:0,moving:0,swing:0,landed:true,arm:'cleaver',dash:0,dashCool:0});
+  G={me:hero(0,6),mate:hero(-1.6,5),orcs:[],wave:0,kills:0,yaw:0,pitch:-.19,time:0,over:false,banner:0,flash:0,
+    stick:null,look:null,firing:false,sparks:[]};
+  G.mate.arm='blade';
   spawnWave();
 }
 function hurtOrc(o,d){
@@ -38,7 +40,7 @@ function hurtOrc(o,d){
 const forward=()=>({x:Math.sin(G.yaw),z:-Math.cos(G.yaw)});
 function eyeAndDir(){
   const f=forward(),r={x:-f.z,z:f.x},m=G.me,cp=Math.cos(G.pitch);
-  return{eye:[m.x-f.x*4.4+r.x*.9,2.9-Math.sin(G.pitch)*2,m.z-f.z*4.4+r.z*.9],dir:[f.x*cp,Math.sin(G.pitch),f.z*cp]};
+  return{eye:[m.x-f.x*4.6+r.x*.7,3.3-Math.sin(G.pitch)*2,m.z-f.z*4.6+r.z*.7],dir:[f.x*cp,Math.sin(G.pitch),f.z*cp]};
 }
 // does a wall or crate stand between two points on the ground?
 function blocked(a,b){
@@ -46,47 +48,65 @@ function blocked(a,b){
     if(Math.abs(a.x+(b.x-a.x)*t-x)<s&&Math.abs(a.z+(b.z-a.z)*t-z)<s)return true}
   return false;
 }
-function shoot(){
-  if(G.reload>0||G.me.cool>0)return;
-  if(G.ammo<=0){reload();return}
-  G.ammo--;G.me.cool=.14;G.me.fire=.2;
-  const {eye,dir}=eyeAndDir(),flat=Math.hypot(dir[0],dir[2]);
-  let best=null,bt=60,head=false;
-  for(const o of G.orcs){
-    if(o.dead||o.wait>0)continue;
-    const t=((o.x-eye[0])*dir[0]+(o.z-eye[2])*dir[2])/(flat*flat);if(t<0||t>bt)continue;
-    const off=Math.hypot(eye[0]+dir[0]*t-o.x,eye[2]+dir[2]*t-o.z),h=o.big?3.6:1.8,y=eye[1]+dir[1]*t;
-    if(off<(o.big?1.2:.65)&&y>-.3&&y<h+.5&&!blocked(G.me,o)){best=o;bt=t;head=y>h*.82}
-  }
-  const end=best?{x:best.x,y:best.big?2.4:1.2,z:best.z}:{x:eye[0]+dir[0]*25,y:eye[1]+dir[1]*25,z:eye[2]+dir[2]*25};
-  G.tracers.push({a:{x:G.me.x,y:1.35,z:G.me.z},b:end,t:.08});
-  if(best){hurtOrc(best,damage()*(head?2:1));G.flash=head?.25:.12}
-  beep([150]);
+const alive=o=>!o.dead&&!(o.wait>0);
+const nearest=(from,max,list=G.orcs)=>list.filter(o=>alive(o)&&dist(o,from)<max&&!blocked(from,o)).sort((a,b)=>dist(a,from)-dist(b,from))[0];
+function swing(h){
+  if(h.swing>0)return;
+  h.swing=1;h.landed=false;
+  const t=nearest(h,ARMS[h.arm].reach+1.2);if(t)h.face=Math.atan2(t.x-h.x,t.z-h.z);
+  beep([240]);
 }
-function reload(){if(!G.reload&&G.ammo<MAG)G.reload=1.3}
+// the blade lands halfway through the swing and hits everything in front
+function strike(h,scale){
+  const w=ARMS[h.arm],fx=Math.sin(h.face),fz=Math.cos(h.face);
+  for(const o of G.orcs){
+    if(!alive(o))continue;
+    const dx=o.x-h.x,dz=o.z-h.z,d=Math.hypot(dx,dz)||1;
+    if(d>w.reach+(o.big?.9:0)||(dx*fx+dz*fz)/d<w.arc)continue;
+    hurtOrc(o,damage()*w.power*scale);
+    if(!o.big){o.punch=0;o.cool=.5;o.x+=dx/d*.55;o.z+=dz/d*.55;collide(o,.4)}
+    for(let i=0;i<6;i++)G.sparks.push({x:o.x,y:o.big?2.2:1.2,z:o.z,vx:Math.random()*6-3,vy:Math.random()*4,vz:Math.random()*6-3,t:.3});
+  }
+}
+function swap(){const m=G.me;if(m.swing>0)return;m.arm=m.arm==='cleaver'?'blade':'cleaver';G.mate.arm=m.arm==='cleaver'?'blade':'cleaver';beep([500,700])}
+function dash(){const m=G.me;if(m.dashCool>0)return;m.dash=.22;m.dashCool=1.4;beep([350,450])}
+function attackStep(h,dt,scale){
+  if(h.swing<=0)return;
+  h.swing-=dt/ARMS[h.arm].time;
+  if(!h.landed&&h.swing<=.5){h.landed=true;strike(h,scale)}
+}
 function walk(o,dx,dz,speed,dt,r){
   const l=Math.hypot(dx,dz);if(l<.01){o.moving=0;return}
   o.x+=dx/l*speed*dt;o.z+=dz/l*speed*dt;o.moving=1;o.run+=dt*speed*2.2;collide(o,r);
 }
 function update(dt){
   const me=G.me,mate=G.mate;G.time+=dt;
-  me.cool-=dt;me.fire-=dt;G.banner-=dt;G.flash-=dt;
-  if(G.reload>0){G.reload-=dt;if(G.reload<=0){G.reload=0;G.ammo=MAG}}
-  G.tracers=G.tracers.filter(t=>(t.t-=dt)>0);
+  me.dash-=dt;me.dashCool-=dt;G.banner-=dt;G.flash-=dt;
+  for(const p of G.sparks){p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=12*dt}
+  G.sparks=G.sparks.filter(p=>p.t>0);
   const f=forward(),s=G.stick;
+  let mx=0,mz=0;
+  if(s){const fw=-s.dy,sd=s.dx;mx=f.x*fw-f.z*sd;mz=f.z*fw+f.x*sd}
   me.moving=0;
-  if(s){const fx=-s.dy,sx=s.dx;walk(me,f.x*fx-f.z*sx,f.z*fx+f.x*sx,5.2*Math.min(1,Math.hypot(sx,fx)),dt,.45)}
-  me.face=Math.atan2(f.x,f.z);
-  if(G.firing)shoot();
-  // blue teammate: stays near you and shoots the closest orc it can see
+  if(me.dash>0)walk(me,mx||Math.sin(me.face),mz||Math.cos(me.face),15,dt,.45);
+  else if(s)walk(me,mx,mz,5.2*Math.min(1,Math.hypot(s.dx,s.dy))*(me.swing>0?.55:1),dt,.45);
+  if(me.swing<=0)me.face=Math.atan2(f.x,f.z);
+  if(G.firing!==false)swing(me);
+  attackStep(me,dt,1);
+  // blue teammate: fights orcs that come close to you, otherwise stays beside you
   if(mate.hp>0){
-    mate.cool-=dt;mate.fire-=dt;mate.moving=0;
-    const spot={x:me.x+f.z*1.8+f.x*.8,z:me.z-f.x*1.8+f.z*.8}; // on your left, a step ahead
-    if(dist(mate,spot)>.8)walk(mate,spot.x-mate.x,spot.z-mate.z,Math.min(5,dist(mate,spot)*3),dt,.45);
-    const t=G.orcs.filter(o=>!o.dead&&o.wait<=0&&dist(o,mate)<11&&!blocked(mate,o)).sort((a,b)=>dist(a,mate)-dist(b,mate))[0];
-    if(t){mate.face=Math.atan2(t.x-mate.x,t.z-mate.z);
-      if(mate.cool<=0){mate.cool=.6;mate.fire=.3;hurtOrc(t,damage()*.6);G.tracers.push({a:{x:mate.x,y:1.35,z:mate.z},b:{x:t.x,y:1.2,z:t.z},t:.08})}}
-    else mate.face=Math.atan2(me.x-mate.x+f.x*4,me.z-mate.z+f.z*4);
+    mate.moving=0;
+    const t=nearest(mate,9);
+    if(t&&dist(t,me)<10){
+      if(mate.swing<=0)mate.face=Math.atan2(t.x-mate.x,t.z-mate.z);
+      if(dist(t,mate)>(t.big?2.4:1.5))walk(mate,t.x-mate.x,t.z-mate.z,4,dt,.45);
+      else if(mate.swing<=0&&Math.random()<dt*2.5)swing(mate);
+    }else{
+      const spot={x:me.x+f.z*1.8+f.x*.8,z:me.z-f.x*1.8+f.z*.8}; // on your left, a step ahead
+      if(dist(mate,spot)>.8)walk(mate,spot.x-mate.x,spot.z-mate.z,Math.min(5,dist(mate,spot)*3),dt,.45);
+      if(mate.swing<=0)mate.face=me.face;
+    }
+    attackStep(mate,dt,.6);
   }
   for(const o of G.orcs){
     o.hit-=dt;
@@ -95,7 +115,7 @@ function update(dt){
     const t=mate.hp>0&&dist(o,mate)<dist(o,me)?mate:me,d=dist(o,t),reach=o.big?2.1:1.15;
     o.face=Math.atan2(t.x-o.x,t.z-o.z);o.cool-=dt;o.moving=0;
     if(o.punch>0){o.punch-=dt*(o.big?1.3:1.8);
-      if(o.punch<=.45&&!o.landed){o.landed=true;if(d<reach+.5){t.hp-=(o.big?28:8)+prof.level;if(t===me){G.hurt=.3;beep([110])}}}}
+      if(o.punch<=.45&&!o.landed){o.landed=true;if(d<reach+.5&&!(t===me&&me.dash>0)){t.hp-=(o.big?16:5)+prof.level*.6;if(t===me){G.hurt=.3;beep([110])}}}}
     else if(d<reach&&o.cool<=0){o.punch=1;o.landed=false;o.cool=o.big?1.6:1.1}
     else if(d>=reach*.9){
       const dx=t.x-o.x,dz=t.z-o.z,r=o.big?.9:.4,bx=o.x,bz=o.z;
@@ -110,7 +130,7 @@ function update(dt){
   G.hurt=(G.hurt||0)-dt;
   G.orcs=G.orcs.filter(o=>o.dead<1.2);
   if(me.hp<=0){me.hp=0;return finish(false)}
-  if(!G.orcs.some(o=>!o.dead)){if(G.wave>=3)return finish(true);me.hp=Math.min(me.max,me.hp+30);spawnWave()}
+  if(!G.orcs.some(o=>!o.dead)){if(G.wave>=3)return finish(true);me.hp=Math.min(me.max,me.hp+50);spawnWave()}
 }
 function finish(win){
   G.over=true;G.stick=G.look=null;G.firing=false;
@@ -167,6 +187,10 @@ function orcMesh(b64){const raw=atob(b64),u=new Uint8Array(raw.length);for(let i
     const part=rigOf((t[0][0]+t[1][0]+t[2][0])/3,(t[0][1]+t[1][1]+t[2][1])/3)[0];
     tris.push([...t,cols[s[i+3]],t.map(q=>{const r=rigOf(q[0],q[1]);return[part,r[0]===part?r[1]:0]})])}
   return mesh(tris)}
+function weaponMesh(b64){const raw=atob(b64),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);
+  const s=new Int16Array(u.buffer),cols=['#d7dde6','#6b4423','#c2213a','#22232b','#8a6d2f'].map(hex),tris=[];
+  for(let i=0;i<s.length;i+=12){const v=k=>[s[i+k*4]/10000,s[i+k*4+1]/10000,s[i+k*4+2]/10000];tris.push([v(0),v(1),v(2),cols[s[i+3]]])}
+  return mesh(tris)}
 function setup(){
   const pr=gl.createProgram();
   for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -176,7 +200,7 @@ function setup(){
   A=[['p',3,0],['n',3,12],['col',3,24],['rig',2,36]].map(([n,size,off])=>{const a=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(a);return[a,size,off]});
   const hero=(main,joint)=>({main:ball(main),joint:ball(joint)});
   M={ground:mesh(cubeTris('#8d9096')),tile:mesh(cubeTris('#85888e')),wall:mesh(cubeTris('#565d70')),crate:mesh(cubeTris('#b5813f')),band:mesh(cubeTris('#7a5326')),
-    shadow:mesh(cubeTris('#000000')),gun:mesh(cubeTris('#262a33')),shot:mesh(cubeTris('#ffe66d')),red:hero('#d2605a','#5e2b2b'),blue:hero('#6b9db8','#333b44'),
+    shadow:mesh(cubeTris('#000000')),spark:mesh(cubeTris('#ffe66d')),cleaver:weaponMesh(window.ARMS.cleaver),blade:weaponMesh(window.ARMS.blade),red:hero('#d2605a','#5e2b2b'),blue:hero('#6b9db8','#333b44'),
     orcS:orcMesh(window.ORC.small),orcB:orcMesh(window.ORC.big)};
   gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 }
@@ -205,15 +229,25 @@ function hero(h,col){
     part(col.joint,leg,0,0,0,.17,.17,.17);part(col.main,leg,0,-.23,0,.19,.46,.2);
     const knee=chain(leg,T(0,-.45,0),RX(h.moving?Math.max(0,run*s)*1.3+.15:.04));
     part(col.joint,knee,0,0,0,.14,.14,.14);part(col.main,knee,0,-.22,0,.14,.42,.15);part(col.main,knee,0,-.43,.07,.14,.09,.28);
-    // both hands hold the rifle
-    const arm=chain(torso,T(s*.29,.55,0),RY(s<0?.45:0),RX(s>0?-.55:-1.05+(h.fire>0?.05:0)));
-    part(col.joint,arm,0,0,0,.18,.18,.18);part(col.main,arm,0,-.17,0,.13,.33,.13);
-    const elbow=chain(arm,T(0,-.32,0),RX(s>0?-1.05:-.5));
-    part(col.joint,elbow,0,0,0,.1,.1,.1);part(col.main,elbow,0,-.15,0,.11,.3,.11);part(col.joint,elbow,0,-.31,0,.11,.11,.11);
+    if(s>0){ // free left arm swings while running
+      const arm=chain(torso,T(.29,.55,0),RX(run*.7-.1));
+      part(col.joint,arm,0,0,0,.18,.18,.18);part(col.main,arm,0,-.17,0,.13,.33,.13);
+      const elbow=chain(arm,T(0,-.32,0),RX(-.7));
+      part(col.joint,elbow,0,0,0,.1,.1,.1);part(col.main,elbow,0,-.15,0,.11,.3,.11);part(col.joint,elbow,0,-.31,0,.11,.11,.11);
+    }
   }
-  if(h.hp>0){const gun=chain(torso,T(.14,.33,.45));
-    put(M.gun,chain(gun,S(.09,.13,.6)));put(M.gun,chain(gun,T(0,.02,.42),S(.05,.05,.3)));put(M.gun,chain(gun,T(0,-.13,.04),S(.06,.18,.09)));
-    if(h.fire>.08)put(M.shot,chain(gun,T(0,.02,.66),S(.14,.14,.18)))}
+  // right arm: raise, chop (cleaver) or sweep sideways (blade)
+  const p=h.swing>0?1-h.swing:-1,lerp=(a,b,t)=>a+(b-a)*clamp(t,0,1);
+  let sh=-.3,el=-.9,side=-.75; // held out to the right so you can see it
+  if(p>=0){
+    if(h.arm==='cleaver'){sh=p<.3?lerp(-.3,-2.8,p/.3):p<.55?lerp(-2.8,-.6,(p-.3)/.25):lerp(-.6,-.3,(p-.55)/.45);el=p<.55?-.5:lerp(-.5,-.9,(p-.55)/.45);side=-.3}
+    else{sh=-1.45;el=-.25;side=p<.3?lerp(-.75,-1.6,p/.3):p<.6?lerp(-1.6,1.1,(p-.3)/.3):lerp(1.1,-.75,(p-.6)/.4)}
+  }
+  const arm=chain(torso,T(-.29,.55,0),RY(side),RX(sh));
+  part(col.joint,arm,0,0,0,.18,.18,.18);part(col.main,arm,0,-.17,0,.13,.33,.13);
+  const elbow=chain(arm,T(0,-.32,0),RX(el));
+  part(col.joint,elbow,0,0,0,.1,.1,.1);part(col.main,elbow,0,-.15,0,.11,.3,.11);part(col.joint,elbow,0,-.31,0,.11,.11,.11);
+  if(h.hp>0)put(M[h.arm],chain(elbow,T(0,-.32,0),RX(1.75),RY(.75),S(1.45,1.45,1.45)));
 }
 function orc(o){
   if(o.wait>0)return;
@@ -243,8 +277,7 @@ function draw(){
   for(const s of [-1,1]){block(M.wall,s*(ARENA+1),1.2,0,1,2.4,ARENA*2+3);block(M.wall,0,1.2,s*(ARENA+1),ARENA*2+3,2.4,1)}
   for(const [x,z,s] of CRATES){block(M.crate,x,s,z,s*2,s*2,s*2);for(const y of [.12,s*2-.12])block(M.band,x,y,z,s*2+.06,.24,s*2+.06)}
   hero(G.me,M.red);hero(G.mate,M.blue);G.orcs.forEach(orc);
-  for(const t of G.tracers){const dx=t.b.x-t.a.x,dy=t.b.y-t.a.y,dz=t.b.z-t.a.z,flat=Math.hypot(dx,dz),len=Math.hypot(flat,dy);
-    put(M.shot,chain(T(t.a.x+dx*.55,t.a.y+dy*.55,t.a.z+dz*.55),RY(Math.atan2(dx,dz)),RX(-Math.atan2(dy,flat)),S(.035,.035,len*.8)))}
+  for(const p of G.sparks)block(M.spark,p.x,p.y,p.z,.09,.09,.09);
   gl.enable(gl.BLEND);gl.depthMask(false);
   for(const o of [G.me,G.mate,...G.orcs])if(!(o.wait>0)){const s=o.big?1.7:.75;put(M.shadow,chain(T(o.x,.02,o.z),RY(.78),S(s,.01,s)),NOSWING,WHITE,.28)}
   gl.depthMask(true);gl.disable(gl.BLEND);
@@ -252,7 +285,7 @@ function draw(){
 }
 // ---- screen controls ----
 const unit=()=>Math.min(W,H);
-const buttons=()=>{const u=unit();return{fire:{x:W-u*.22,y:H-u*.3,r:u*.11},reload:{x:W-u*.46,y:H-u*.13,r:u*.065},stick:{x:u*.27,y:H-u*.27,r:u*.15}}};
+const buttons=()=>{const u=unit();return{fire:{x:W-u*.22,y:H-u*.3,r:u*.12},swap:{x:W-u*.48,y:H-u*.14,r:u*.075},dash:{x:W-u*.14,y:H-u*.58,r:u*.075},stick:{x:u*.27,y:H-u*.27,r:u*.15}}};
 function text(t,x,y,size,color='#fff',align='center'){c.font='bold '+size+'px sans-serif';c.direction=/[\u0600-\u06FF]/.test(t)?'rtl':'ltr';c.textAlign=align;c.lineWidth=3;c.strokeStyle='#000a';c.strokeText(t,x,y);c.fillStyle=color;c.fillText(t,x,y)}
 function circle(x,y,r,fill,stroke){c.beginPath();c.arc(x,y,r,0,7);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke()}}
 function bar(x,y,w,h,v,color){c.fillStyle='#0008';c.fillRect(x-1,y-1,w+2,h+2);c.fillStyle=color;c.fillRect(x,y,w*clamp(v,0,1),h)}
@@ -261,9 +294,6 @@ function drawHud(){
   if(G.hurt>0){c.fillStyle='rgba(220,30,30,'+G.hurt+')';c.fillRect(0,0,W,H)}
   for(const o of G.orcs){if(o.dead||o.wait>0)continue;const p=project(o.x,o.big?4.2:2.15,o.z);if(p)bar(p[0]-22,p[1],44,4,o.hp/o.max,'#ff5a5a')}
   const mp=project(G.mate.x,2.15,G.mate.z);if(mp&&G.mate.hp>0){bar(mp[0]-22,mp[1],44,4,G.mate.hp/G.mate.max,'#4dd4ff');text('صاحبك',mp[0],mp[1]-6,12,'#bfe9ff')}
-  // crosshair
-  c.strokeStyle=G.flash>0?'#ff4040':'#fff';c.lineWidth=2;
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){c.beginPath();c.moveTo(W/2+dx*5,H/2+dy*5);c.lineTo(W/2+dx*13,H/2+dy*13);c.stroke()}
   const bw=Math.min(240,W*.34);bar(W/2-bw/2,H-26,bw,12,me.hp/me.max,me.hp/me.max>.35?'#5fe08a':'#ff5a5a');text(Math.ceil(me.hp)+' / '+me.max,W/2,H-31,13);
   text('المرحلة '+prof.level+'  •  موجة '+G.wave+'/3',W/2,24,16,'#ffc94d');
   text('💀 '+G.kills,W/2,46,15);
@@ -276,18 +306,20 @@ function drawHud(){
   // joystick and buttons
   const s=G.stick,base=s?{x:s.ox,y:s.oy}:b.stick;
   circle(base.x,base.y,b.stick.r,'#0004','#fff8');circle(base.x+(s?s.dx*b.stick.r:0),base.y+(s?s.dy*b.stick.r:0),b.stick.r*.42,'#fffa');
-  circle(b.fire.x,b.fire.y,b.fire.r,G.firing?'#ff6b4acc':'#0006','#fff');text('🔫',b.fire.x,b.fire.y+b.fire.r*.3,b.fire.r*.85);
-  circle(b.reload.x,b.reload.y,b.reload.r,'#0006','#fff8');text('⟳',b.reload.x,b.reload.y+b.reload.r*.35,b.reload.r);
-  text(G.reload>0?'بيعمّر...':G.ammo+' / '+MAG,b.fire.x,b.fire.y-b.fire.r-10,16,G.ammo<6?'#ff8a8a':'#fff');
+  circle(b.fire.x,b.fire.y,b.fire.r,G.firing!==false?'#ff6b4acc':'#0006','#fff');text(me.arm==='cleaver'?'🔪':'🗡️',b.fire.x,b.fire.y+b.fire.r*.3,b.fire.r*.85);
+  circle(b.swap.x,b.swap.y,b.swap.r,'#0006','#fff8');text('🔁',b.swap.x,b.swap.y+b.swap.r*.35,b.swap.r*.9);
+  circle(b.dash.x,b.dash.y,b.dash.r,me.dashCool>0?'#0003':'#0006','#fff8');text('💨',b.dash.x,b.dash.y+b.dash.r*.35,b.dash.r*.9);
+  text(ARMS[me.arm].name,b.fire.x,b.fire.y-b.fire.r-8,15);
   if(G.banner>0)text(G.wave===3?'أورك الحديد وصل!':'موجة '+G.wave,W/2,H*.27,Math.min(34,u*.08),'#ffc94d');
 }
 function down(e){
   if(!G||G.over)return;const x=e.clientX,y=e.clientY,b=buttons(),hit=o=>Math.hypot(x-o.x,y-o.y)<o.r*1.2;
   hud.setPointerCapture?.(e.pointerId);
-  if(hit(b.reload)){reload();return}
+  if(hit(b.swap)){swap();return}
+  if(hit(b.dash)){dash();return}
   if(x<W*.42){G.stick={id:e.pointerId,ox:x,oy:y,dx:0,dy:0};return}
-  if(hit(b.fire)){G.firing=e.pointerId;shoot()}
-  G.look={id:e.pointerId,x,y}; // dragging aims, also while holding fire
+  if(hit(b.fire)){G.firing=e.pointerId;swing(G.me)}
+  G.look={id:e.pointerId,x,y}; // dragging turns, also while attacking
 }
 function move(e){
   if(!G)return;const s=G.stick,l=G.look;
