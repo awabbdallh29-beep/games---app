@@ -3,6 +3,8 @@ package com.awab.games;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.view.View;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.bluetooth.*;
 import android.content.pm.PackageManager;
@@ -167,6 +169,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void exit() { finish(); }
+
+        @JavascriptInterface public void fullscreen(boolean on) {
+            runOnUiThread(() -> {
+                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+            });
+        }
 
         @JavascriptInterface public void share(String text) {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
