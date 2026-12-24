@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         web.addJavascriptInterface(new Bridge(), "App");
         String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
                 .replace("/*CLEAVER*/", Base64.encodeToString(bytes("cleaver.bin"), Base64.NO_WRAP))
