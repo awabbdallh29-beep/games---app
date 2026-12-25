@@ -33,6 +33,9 @@ public class MainActivity extends Activity {
     private volatile boolean recording;
     private volatile int recorder;
     private boolean playing;
+    private SoundPool sounds;
+    private final Map<String, Integer> soundIds = new ConcurrentHashMap<>();
+    private final Set<Integer> loaded = ConcurrentHashMap.newKeySet();
     private final Queue<byte[]> queue = new ConcurrentLinkedQueue<>();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
 
@@ -45,6 +48,9 @@ public class MainActivity extends Activity {
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         web.addJavascriptInterface(new Bridge(), "App");
+        sounds = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
+        sounds.setOnLoadCompleteListener((pool, id, status) -> { if (status == 0) loaded.add(id); });
         String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
                 .replace("/*CLEAVER*/", Base64.encodeToString(bytes("cleaver.bin"), Base64.NO_WRAP))
                 .replace("/*BLADE*/", Base64.encodeToString(bytes("blade.bin"), Base64.NO_WRAP))
@@ -53,6 +59,7 @@ public class MainActivity extends Activity {
                 .replace("/*ORCS*/", Base64.encodeToString(bytes("orc_small.bin"), Base64.NO_WRAP))
                 .replace("/*ORCB*/", Base64.encodeToString(bytes("orc_big.bin"), Base64.NO_WRAP))
                 .replace("/*RACE*/", asset("race.js"))
+                .replace("/*CART*/", Base64.encodeToString(bytes("car_traffic.bin"), Base64.NO_WRAP))
                 .replace("/*CARV*/", Base64.encodeToString(bytes("car_velocity.bin"), Base64.NO_WRAP))
                 .replace("/*CARA*/", Base64.encodeToString(bytes("car_apex.bin"), Base64.NO_WRAP))
                 .replace("/*CARC*/", Base64.encodeToString(bytes("car_crimson.bin"), Base64.NO_WRAP))
@@ -195,6 +202,33 @@ public class MainActivity extends Activity {
             startActivity(Intent.createChooser(i, "ابعت لصاحبك"));
         }
 
+        // game sounds are made by the page as WAV files and played by Android itself
+        @JavascriptInterface public void sndLoad(String name, String wav) {
+            if (!name.matches("[a-z_]{1,32}") || soundIds.containsKey(name)) return;
+            File f = new File(getCacheDir(), "snd_" + name + ".wav");
+            try (OutputStream o = new FileOutputStream(f)) {
+                o.write(Base64.decode(wav, Base64.NO_WRAP));
+            } catch (IOException | IllegalArgumentException e) {
+                return;
+            }
+            soundIds.put(name, sounds.load(f.getPath(), 1));
+        }
+
+        @JavascriptInterface public int sndPlay(String name, double volume, double rate, boolean loop) {
+            Integer id = soundIds.get(name);
+            if (id == null || !loaded.contains(id)) return 0;
+            float v = (float) Math.max(0, Math.min(1, volume));
+            return sounds.play(id, v, v, loop ? 2 : 1, loop ? -1 : 0, (float) Math.max(.5, Math.min(2, rate)));
+        }
+
+        @JavascriptInterface public void sndSet(int stream, double volume, double rate) {
+            float v = (float) Math.max(0, Math.min(1, volume));
+            sounds.setVolume(stream, v, v);
+            sounds.setRate(stream, (float) Math.max(.5, Math.min(2, rate)));
+        }
+
+        @JavascriptInterface public void sndStop(int stream) { sounds.stop(stream); }
+
         @JavascriptInterface public boolean recStart() {
             if (!allowed(Manifest.permission.RECORD_AUDIO)) return false;
             if (recording) return true;
@@ -295,6 +329,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         recording = false;
         js("appHidden");
+        sounds.autoPause();
         super.onStop();
     }
 
@@ -302,11 +337,13 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         js("appShown");
+        if (sounds != null) sounds.autoResume();
     }
 
     @Override
     protected void onDestroy() {
         close();
+        sounds.release();
         super.onDestroy();
     }
 }

@@ -167,9 +167,35 @@ $('myid').textContent=uid;$('name').value=load('name','');$('name').oninput=()=>
 listFriends();
 
 // Look and sound
+// Sounds are generated once as samples. On the phone Android plays them; in a browser WebAudio does.
 let audio;
-function beep(notes){try{audio=audio||new AudioContext();notes.forEach((f,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.12;
-  o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.11);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.12)})}catch(e){}}
+const SFX={rate:22050,made:{},buffers:{},
+  native:()=>typeof App.sndLoad==='function',
+  wav(d){const n=d.length,v=new DataView(new ArrayBuffer(44+n*2)),str=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+    str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,this.rate,true);v.setUint32(28,this.rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
+    const u=new Uint8Array(v.buffer);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},
+  load(name,make){if(this.made[name])return;const d=this.made[name]=make();if(this.native())App.sndLoad(name,this.wav(d))},
+  play(name,make,vol=.6,rate=1,loop=false){
+    this.load(name,make);
+    if(this.native()){
+      const h={id:App.sndPlay(name,vol,rate,loop),vol,rate,
+        set(v,r=this.rate){if(!this.id){this.id=App.sndPlay(name,v,r,loop);return}if(Math.abs(v-this.vol)>.02||Math.abs(r-this.rate)>.02){this.vol=v;this.rate=r;App.sndSet(this.id,v,r)}},
+        stop(){this.stopped=true;if(this.id)App.sndStop(this.id)}};
+      if(!h.id&&!loop)setTimeout(()=>App.sndPlay(name,vol,rate,false),250); // still loading
+      return h}
+    try{
+      if(!audio)audio=new AudioContext();if(audio.state==='suspended')audio.resume();
+      if(!this.buffers[name]){const d=this.made[name],b=audio.createBuffer(1,d.length,this.rate);b.getChannelData(0).set(d);this.buffers[name]=b}
+      const src=audio.createBufferSource(),g=audio.createGain();src.buffer=this.buffers[name];src.playbackRate.value=rate;src.loop=loop;g.gain.value=vol;
+      src.connect(g);g.connect(audio.destination);src.start();
+      return{set(v,r){g.gain.value=v;if(r)src.playbackRate.value=r},stop(){try{src.stop()}catch(e){}}}
+    }catch(e){return null}
+  }};
+const tune=notes=>()=>{const step=.12,d=new Float32Array(Math.floor(SFX.rate*step*notes.length));
+  d.forEach((_,i)=>{const t=i/SFX.rate,k=Math.floor(t/step),x=t-k*step;d[i]=Math.sin(6.283*notes[k]*t)*.7*Math.min(1,x/.005)*(1-x/step)});return d};
+function beep(notes){SFX.play('beep_'+'abcdefghij'.split('').filter((_,i)=>notes[0]>>i&1).join('')+'_'+'abcdefghij'[notes.length],tune(notes),.6)}
 function profile(){const n=$('name').value.trim();$('hello').textContent=n?'أهلاً '+n:'أهلاً بيك';$('avatar').textContent=n?[...n][0]:'؟'}
 $('name').oninput=()=>{save('name',$('name').value);profile()};profile();
 const tabs=[...document.querySelectorAll('nav button')],games=[...document.querySelectorAll('.games button[data-g]')];
@@ -190,3 +216,4 @@ games.forEach(b=>b.onclick=()=>openGame(b.dataset.g));
 $('cancel').onclick=reset;
 function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else if(!$('modes').hidden)showHub(true);else App.exit()}
 $('raceplay').onclick=()=>window.raceStart();
+$('soundtest').onclick=()=>beep([523,659,784,1047,784,1047]);

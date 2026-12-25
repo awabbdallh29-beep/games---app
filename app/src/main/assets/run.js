@@ -309,16 +309,10 @@ const SOUNDS={
   // a two-bar war drum that loops under the fight
   drum:()=>render(2,(t,l,r,w)=>{let v=0;for(const [at,g] of [[0,1],[.5,.5],[.75,.5],[1,1],[1.5,.7]]){const x=t-at;if(x>=0)v+=(sine(x*(170-240*x))+w*.8)*g*fade(x,.3,.003)}return v})
 };
-let out,buffers={},music,made={};
-function ac(){try{
-  if(!audio)audio=new AudioContext();if(audio.state==='suspended')audio.resume();
-  if(!out){out=audio.createDynamicsCompressor();out.connect(audio.destination)}
-  return audio}catch(e){return null}}
-function play(name,vol=.6,rate=1,loop=false){const a=ac();if(!a)return null;try{
-  if(!buffers[name]){const d=(made[name]=made[name]||SOUNDS[name]()),b=a.createBuffer(1,d.length,RATE);b.getChannelData(0).set(d);buffers[name]=b}
-  const src=a.createBufferSource(),g=a.createGain();src.buffer=buffers[name];src.playbackRate.value=rate;src.loop=loop;g.gain.value=vol;
-  src.connect(g);g.connect(out);src.start();return{src,g}}catch(e){return null}}
-function setMusic(vol){if(!vol){music?.src.stop();music=null;return}if(!music)music=play('drum',vol,1,true);else music.g.gain.value=vol}
+let music;
+function ac(){for(const n in SOUNDS)SFX.load('run_'+n,SOUNDS[n])}
+function play(name,vol=.6,rate=1,loop=false){return SFX.play('run_'+name,SOUNDS[name],vol,rate,loop)}
+function setMusic(vol){if(!vol){music?.stop();music=null;return}if(!music)music=play('drum',vol,1,true);else music.set(vol,1)}
 window.runSounds=SOUNDS;
 
 // ---- 3D ----

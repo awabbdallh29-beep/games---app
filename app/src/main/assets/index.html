@@ -29,13 +29,21 @@ h2{font-size:1.05rem;margin:0 0 10px;color:var(--gold);text-align:right}
 .games small{display:block;opacity:.7;font-weight:400}.games svg{width:76px;height:76px;display:block;margin:0 auto 6px;filter:drop-shadow(0 4px 6px #0008)}.games b{font-size:1.05rem!important}
 .games button[data-g=race]{grid-column:1/-1;background:linear-gradient(#ff5f9e,#6a2bc0)}
 body.g-race{background:radial-gradient(circle at 50% 0,#e8798c,#4a2472 55%,#140a2e) fixed}
-#cars{display:grid;grid-template-columns:1fr 1fr;gap:8px}#cars button{padding:10px 4px;border:3px solid transparent}#cars i{display:block;height:14px;border-radius:8px;margin:0 16px 6px}#cars small{display:block;opacity:.8}#cars button.sel{border-color:var(--gold)}
-#paints{display:flex;gap:10px;justify-content:center;margin:12px 0}#paints button{width:46px;height:46px;padding:0;border-radius:50%;border:3px solid #ffffff55;text-shadow:0 0 4px #000}#paints button.sel{border-color:var(--gold)}
-#racemenu .row{margin-top:8px}#racemenu .row button{flex:1;font-size:.9rem}
 #race{position:fixed;inset:0;touch-action:none;background:linear-gradient(#23185a 0,#7a3b8f 25%,#e8798c 44%,#e8798c 100%)}#racecv,#racehud{position:absolute;top:0;left:0;display:block}
-#raceexit{position:absolute;top:10px;left:10px;padding:8px 14px}
-#raceend,#racewait{position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px}
-#raceend .panel{width:100%;max-width:340px;background:#2a1f66;margin:0}#raceend h2{text-align:center;font-size:1.5rem}#raceend button{display:block;width:100%;margin:10px 0}#racewait{font-size:1.3rem;pointer-events:none}
+#raceend,#racepanel{position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:10px;z-index:3}
+#raceend .panel{width:100%;max-width:340px;background:#2a1f66;margin:0}#raceend h2{text-align:center;font-size:1.5rem}#raceend button{display:block;width:100%;margin:10px 0}
+#racemodes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:520px;max-height:100%;overflow:auto;padding:4px}#racemodes button{padding:11px 6px;font-size:.9rem}
+#racegarage{position:absolute;inset:0;pointer-events:none}#racegarage>*{pointer-events:auto}
+#gside{position:absolute;top:8px;bottom:8px;right:8px;width:min(46%,380px);display:flex;flex-direction:column;gap:6px;background:#140f30e6;border:1px solid var(--line);border-radius:18px;padding:8px}
+#gtabs{display:flex;gap:4px}#gtabs button{flex:1;padding:8px 2px;font-size:.75rem}#gtabs button.sel{background:linear-gradient(#ffd96b,#f5a21d);color:#3a2200}
+#gitems{flex:1;overflow:auto;touch-action:pan-y;padding:2px 4px}#gitems h3{margin:8px 0 5px;font-size:.85rem;color:var(--gold);text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.sw{width:34px;height:34px;padding:0;border-radius:50%;border:3px solid #ffffff44}.sw.sel,.chip.sel,.carbtn.sel{border:3px solid var(--gold)}
+.chip{padding:6px 12px;font-size:.8rem}.any{width:44px;height:34px;padding:0}#gitems input[type=range]{padding:0;accent-color:#ffc94d}
+.carbtn{display:block;width:100%;margin:0 0 9px;padding:8px}.carbtn small{display:block;opacity:.8;font-weight:400}
+#gdrive{padding:10px}#gtop{position:absolute;top:8px;left:8px;display:flex;gap:10px;align-items:center}#gtop button{padding:8px 14px}
+#gtop span{background:#000a;border-radius:12px;padding:7px 12px;color:var(--gold);font-weight:700}
+#gname{position:absolute;left:14px;bottom:12px;font-size:1.3rem;font-weight:700;text-shadow:0 2px 6px #000}
+@media(orientation:portrait){#gside{top:45%;left:8px;width:auto}}
 .games button[data-g=run]{grid-column:1/-1;background:linear-gradient(#2aa8ff,#1767b8)}
 .logo svg{width:150px;height:150px;filter:drop-shadow(0 10px 18px #000a)}#gametitle{margin:10px 0 18px;font-size:2rem;color:var(--gold)}
 body.in header,body.in nav{display:none}body.in main{padding-bottom:20px}
@@ -83,7 +91,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
       <select id="pick" hidden><option value="xo">XO</option><option value="race">سباق</option><option value="c4">أربعة في صف</option></select>
       <div id="hub"><h2>🎮 مكتبة الألعاب</h2><div class="games">
         <button data-g="run"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1767b8"/><path d="M50 14v12" stroke="#bfe9ff" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#ffc94d"/><rect x="22" y="26" width="56" height="44" rx="14" fill="#bfe9ff"/><circle cx="38" cy="47" r="8" fill="#0b3b66"/><circle cx="62" cy="47" r="8" fill="#0b3b66"/><rect x="30" y="74" width="40" height="14" rx="6" fill="#ffc94d"/></svg><b>صيد الأورك</b><small>لاعب واحد</small></button>
-        <button data-g="race"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#2a1250"/><circle cx="50" cy="44" r="30" fill="#ff7a59"/><path d="M14 66l12-16h16l10-10h20l8 14 8 4v10z" fill="#35c8ff"/><circle cx="32" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><circle cx="72" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><path d="M6 80h40M14 89h60" stroke="#ff2fd0" stroke-width="4" stroke-linecap="round"/></svg><b>تحدي الصحاب</b><small>سباق ودريفت • لاعب أو لاعبين</small></button>
+        <button data-g="race"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#2a1250"/><circle cx="50" cy="44" r="30" fill="#ff7a59"/><path d="M14 66l12-16h16l10-10h20l8 14 8 4v10z" fill="#35c8ff"/><circle cx="32" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><circle cx="72" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><path d="M6 80h40M14 89h60" stroke="#ff2fd0" stroke-width="4" stroke-linecap="round"/></svg><b>تحدي الصحاب</b><small>مدينة مفتوحة • تعديل • سباقات</small></button>
         <button data-g="xo"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#3a1f5c"/><path d="M17 33l30 34M47 33L17 67" stroke="#ff7a59" stroke-width="10" stroke-linecap="round"/><circle cx="71" cy="50" r="16" fill="none" stroke="#4dd4ff" stroke-width="10"/></svg><b>XO</b><small>لاعبين</small></button>
         <button data-g="c4"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg><b>أربعة في صف</b><small>لاعبين</small></button>
       </div></div>
@@ -94,9 +102,8 @@ nav button.sel{color:var(--gold);background:#ffffff12}
         <div id="logo-c4" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg></div>
         <h1 id="gametitle"></h1>
         <div id="runmenu" class="panel" hidden><p id="runinfo"></p><div class="row wide"><button id="runplay" class="gold">▶ ابدأ المعركة</button></div></div>
-        <div id="racemenu" class="panel" hidden><h2>🏎️ الجراج</h2><p id="raceinfo"></p><div id="cars"></div><div id="paints"></div>
-          <div class="row wide"><button id="upengine"></button><button id="upnitro"></button></div><p id="carnote"></p>
-          <div class="row wide"><button id="raceplay" class="gold">▶ سباق ضد الكمبيوتر</button></div></div>
+        <div id="racemenu" class="panel" hidden><h2>🏙️ مدينة السباق</h2><p id="raceinfo"></p>
+          <div class="row wide"><button id="raceplay" class="gold">▶ ادخل (جراج ومدينة)</button></div></div>
         <div id="duo">
       <div class="panel"><h2>🌍 العب بالإنترنت</h2>
         <div class="row wide"><button id="nethost" class="gold">اعمل أوضة</button></div>
@@ -120,6 +127,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
     <section id="tab-me" hidden>
       <div class="panel"><h2>👤 اسمك</h2><input id="name" maxlength="20" placeholder="اكتب اسمك"></div>
       <div class="panel"><h2>🔑 كودك</h2><b id="myid" dir="ltr"></b><button id="share" class="gold">ابعته لصاحبك</button></div>
+      <div class="panel"><h2>🔊 الصوت</h2><div class="row wide"><button id="soundtest" class="green">جرّب الصوت</button></div></div>
     </section>
   </main>
   <nav><button data-tab="play" class="sel"><i>🎮</i>العب</button><button data-tab="friends"><i>👥</i>الأصدقاء</button><button data-tab="me"><i>👤</i>حسابي</button></nav>
@@ -139,17 +147,19 @@ nav button.sel{color:var(--gold);background:#ffffff12}
   <div id="runend" hidden><div class="panel"><h2 id="runtitle"></h2><p id="runtext"></p><p id="coins"></p>
     <button id="buyarmy"></button><button id="buypower"></button><button id="rungo" class="green"></button><button id="runout" class="red">القايمة</button></div></div>
 </div>
-<div id="race" hidden><canvas id="racecv"></canvas><canvas id="racehud"></canvas><div id="racewait" hidden>مستني صاحبك...</div>
+<div id="race" hidden><canvas id="racecv"></canvas><canvas id="racehud"></canvas>
+  <div id="racegarage" hidden><div id="gtop"><button id="gexit" class="red">✕</button><span id="gcoins"></span></div><b id="gname"></b>
+    <div id="gside"><div id="gtabs"></div><div id="gitems"></div><button id="gdrive" class="green"></button></div></div>
+  <div id="racepanel" hidden><div id="racemodes"></div></div>
   <div id="raceend" hidden><div class="panel"><h2 id="racetitle"></h2><p id="racetext"></p>
-    <button id="raceagain" class="green"></button><button id="raceout" class="red">الجراج</button></div></div>
-  <button id="raceexit" class="red">✕</button></div>
+    <button id="raceagain" class="green">مرة تانية</button><button id="raceout" class="gold">ارجع المدينة</button></div></div></div>
 <script>/*MQTT*/</script>
 <script>/*GAME*/</script>
 <script>window.ORC={small:"/*ORCS*/",big:"/*ORCB*/"}</script>
 <script>window.ARMS={cleaver:"/*CLEAVER*/",blade:"/*BLADE*/"}</script>
 <script>window.HEROES={paladin:"/*PALADIN*/",frost:"/*FROST*/"}</script>
 <script>/*RUN*/</script>
-<script>window.CARBIN={velocity:"/*CARV*/",apex:"/*CARA*/",crimson:"/*CARC*/",midnight:"/*CARM*/"}</script>
+<script>window.CARBIN={traffic:"/*CART*/",velocity:"/*CARV*/",apex:"/*CARA*/",crimson:"/*CARC*/",midnight:"/*CARM*/"}</script>
 <script>/*RACE*/</script>
 </body>
 </html>
