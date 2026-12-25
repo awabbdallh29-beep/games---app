@@ -9,6 +9,8 @@ import android.media.audiofx.AcousticEchoCanceler;
 import android.bluetooth.*;
 import android.content.pm.PackageManager;
 import android.media.*;
+import android.hardware.*;
+import android.view.Surface;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
@@ -34,6 +36,32 @@ public class MainActivity extends Activity {
     private volatile int recorder;
     private boolean playing;
     private SoundPool sounds;
+    private SensorManager sensors;
+    private volatile boolean tilting;
+    private long tiltSent;
+    // steering by turning the phone like a wheel: the angle of gravity on the screen
+    private final SensorEventListener tiltListener = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            long now = System.currentTimeMillis();
+            if (now - tiltSent < 33) return;
+            tiltSent = now;
+            float x = e.values[0], y = e.values[1];
+            int turn = getWindowManager().getDefaultDisplay().getRotation();
+            float sx = turn == Surface.ROTATION_90 ? -y : turn == Surface.ROTATION_270 ? y : turn == Surface.ROTATION_180 ? -x : x;
+            float sy = turn == Surface.ROTATION_90 ? x : turn == Surface.ROTATION_270 ? -x : turn == Surface.ROTATION_180 ? -y : y;
+            double deg = Math.hypot(sx, sy) > 3 ? Math.toDegrees(Math.atan2(-sx, sy)) : -sx / 9.8 * 57;
+            web.evaluateJavascript("window.onTilt&&onTilt(" + Math.round(deg * 10) / 10.0 + ")", null);
+        }
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
+    };
+
+    private void listenTilt(boolean on) {
+        if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        sensors.unregisterListener(tiltListener);
+        Sensor g = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
+        if (g == null) g = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (on && g != null) sensors.registerListener(tiltListener, g, SensorManager.SENSOR_DELAY_GAME);
+    }
     private final Map<String, Integer> soundIds = new ConcurrentHashMap<>();
     private final Set<Integer> loaded = ConcurrentHashMap.newKeySet();
     private final Queue<byte[]> queue = new ConcurrentLinkedQueue<>();
@@ -188,6 +216,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void exit() { finish(); }
 
+        @JavascriptInterface public void tilt(boolean on) {
+            tilting = on;
+            runOnUiThread(() -> listenTilt(on));
+        }
+
         @JavascriptInterface public void fullscreen(boolean on) {
             runOnUiThread(() -> {
                 setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -329,6 +362,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         recording = false;
         js("appHidden");
+        if (tilting) listenTilt(false);
         sounds.autoPause();
         super.onStop();
     }
@@ -337,6 +371,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         js("appShown");
+        if (tilting) listenTilt(true);
         if (sounds != null) sounds.autoResume();
     }
 
