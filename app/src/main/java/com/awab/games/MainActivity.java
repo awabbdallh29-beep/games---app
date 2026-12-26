@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
                 .replace("/*ORCS*/", Base64.encodeToString(bytes("orc_small.bin"), Base64.NO_WRAP))
                 .replace("/*ORCB*/", Base64.encodeToString(bytes("orc_big.bin"), Base64.NO_WRAP))
                 .replace("/*RACE*/", asset("race.js"))
+                .replace("/*KIT*/", asset("kit.json"))
                 .replace("/*CART*/", Base64.encodeToString(bytes("car_traffic.bin"), Base64.NO_WRAP))
                 .replace("/*CARV*/", Base64.encodeToString(bytes("car_velocity.bin"), Base64.NO_WRAP))
                 .replace("/*CARA*/", Base64.encodeToString(bytes("car_apex.bin"), Base64.NO_WRAP))
