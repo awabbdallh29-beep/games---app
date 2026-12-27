@@ -4,6 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.net.Uri;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.view.View;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.bluetooth.*;
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
     private volatile boolean recording;
     private volatile int recorder;
     private boolean playing;
+    private ValueCallback<Uri[]> picker;
     private SoundPool sounds;
     private SensorManager sensors;
     private volatile boolean tilting;
@@ -76,6 +80,20 @@ public class MainActivity extends Activity {
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         web.addJavascriptInterface(new Bridge(), "App");
+        // lets the page open the phone's files: a wallpaper or a sound
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> done, FileChooserParams params) {
+                if (picker != null) picker.onReceiveValue(null);
+                picker = done;
+                try {
+                    startActivityForResult(params.createIntent(), 7);
+                } catch (Exception e) {
+                    picker = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         sounds = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         sounds.setOnLoadCompleteListener((pool, id, status) -> { if (status == 0) loaded.add(id); });
@@ -353,6 +371,14 @@ public class MainActivity extends Activity {
                 synchronized (this) { playing = false; }
             }
         }).start();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 7 && picker != null) {
+            picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            picker = null;
+        } else super.onActivityResult(request, result, data);
     }
 
     @Override
