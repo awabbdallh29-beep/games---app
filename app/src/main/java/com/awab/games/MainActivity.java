@@ -92,7 +92,8 @@ public class MainActivity extends Activity {
                 .replace("/*CARV*/", Base64.encodeToString(bytes("car_velocity.bin"), Base64.NO_WRAP))
                 .replace("/*CARA*/", Base64.encodeToString(bytes("car_apex.bin"), Base64.NO_WRAP))
                 .replace("/*CARC*/", Base64.encodeToString(bytes("car_crimson.bin"), Base64.NO_WRAP))
-                .replace("/*CARM*/", Base64.encodeToString(bytes("car_midnight.bin"), Base64.NO_WRAP));
+                .replace("/*CARM*/", Base64.encodeToString(bytes("car_midnight.bin"), Base64.NO_WRAP))
+                .replace("/*WORLD*/", asset("world.json"));
         web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
         web.setBackgroundColor(0xFF0E0A26);
         getWindow().setStatusBarColor(0xFF0E0A26);

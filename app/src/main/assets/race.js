@@ -98,12 +98,17 @@ function collide(c,r){ // pushes things out of walls; returns how hard it hit
   const bounce=(nx,nz,pen)=>{c.x+=nx*pen;c.z+=nz*pen;const out=c.vx*nx+c.vz*nz;if(out<0){c.vx-=nx*out*1.3;c.vz-=nz*out*1.3;const k=1-Math.min(.35,-out*.018);c.vx*=k;c.vz*=k;hard=Math.max(hard,-out);
     if(!c.drift){const v=Math.hypot(c.vx,c.vz);if(v>2){const along=Math.atan2(c.vx,c.vz);if(Math.abs(angle(along-c.h))<1.4)c.h+=angle(along-c.h)*.25}}}};
   if(c.x>700){const p=nearPath(c.x,c.z),s=(c.x-p.x)*p.rx+(c.z-p.z)*p.rz,max=ARENA.half-r;if(Math.abs(s)>max)bounce(-p.rx*Math.sign(s),-p.rz*Math.sign(s),Math.abs(s)-max);return hard}
-  if(c.x>EDGE-r)bounce(-1,0,c.x-(EDGE-r));if(c.x<-EDGE+r)bounce(1,0,-EDGE+r-c.x);
-  if(c.z>EDGE-r)bounce(0,-1,c.z-(EDGE-r));if(c.z<-EDGE+r)bounce(0,1,-EDGE+r-c.z);
-  for(const b of city[blockOf(c.x)][blockOf(c.z)].boxes){
-    const qx=clamp(c.x,b[0],b[2]),qz=clamp(c.z,b[1],b[3]),dx=c.x-qx,dz=c.z-qz,d=Math.hypot(dx,dz);
+  const block=b=>{const qx=clamp(c.x,b[0],b[2]),qz=clamp(c.z,b[1],b[3]),dx=c.x-qx,dz=c.z-qz,d=Math.hypot(dx,dz);
     if(d>0){if(d<r)bounce(dx/d,dz/d,r-d)}
-    else{const e=[[c.x-b[0],-1,0],[b[2]-c.x,1,0],[c.z-b[1],0,-1],[b[3]-c.z,0,1]].sort((p,q)=>p[0]-q[0])[0];bounce(e[1],e[2],e[0]+r)}}
+    else{const e=[[c.x-b[0],-1,0],[b[2]-c.x,1,0],[c.z-b[1],0,-1],[b[3]-c.z,0,1]].sort((p,q)=>p[0]-q[0])[0];bounce(e[1],e[2],e[0]+r)}};
+  if(c.x<-EDGE+r){
+    let best=null,off=1e9;for(const q of WEST_AREAS){const x=clamp(c.x,q[0]+r,q[2]-r),z=clamp(c.z,q[1]+r,q[3]-r),d=Math.hypot(x-c.x,z-c.z);if(d<off){off=d;best=[x,z]}}
+    if(off>.001)bounce((best[0]-c.x)/off,(best[1]-c.z)/off,off);
+    for(const L of LANDS)if(Math.abs(c.x-L.x)<L.half+4)for(const b of L.walls)block(b);
+    if(c.x<-EDGE)return hard}
+  if(c.x>EDGE-r)bounce(-1,0,c.x-(EDGE-r));
+  if(c.z>EDGE-r)bounce(0,-1,c.z-(EDGE-r));if(c.z<-EDGE+r)bounce(0,1,-EDGE+r-c.z);
+  for(const b of city[blockOf(c.x)][blockOf(c.z)].boxes)block(b);
   return hard;
 }
 // is there a building between two points?
@@ -247,6 +252,84 @@ function buildKit(){
       for(const v of p)d.push(v[0],v[1],v[2],nn[0]/l,nn[1]/l,nn[2]/l,c[0],c[1],c[2],glass)}
     kitMesh[n]=buffer(d)}
 }
+// ---- two villages west of the city, and real people ----
+const WORLD=window.WORLD,WEST=-200; // WEST: the middle of the whole map, side to side
+const bytes_=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+const LANDS=['town','lane'].map((id,i)=>{const v=WORLD[id];return{...v,id,name:i?'القرية':'البلدة',hm:new Int8Array(bytes_(v.h)),n:Math.round(v.half*2/v.step)+1,
+  walls:v.box.map(b=>[b[0]+v.x,b[1]+v.z,b[2]+v.x,b[3]+v.z]),mesh:null}});
+const WEST_AREAS=[[-EDGE,-EDGE,EDGE,EDGE],[-556,-7,-478,7],[-670,-42,-550,42],[-716,-6,-664,6],[-889,-94,-710,83]];
+function ground(x,z){ // height of the country under your feet
+  if(x>-550||x<-890)return 0;
+  for(const L of LANDS){const u=(x-L.x+L.half)/L.step,v=(z-L.z+L.half)/L.step;if(u<0||v<0||u>=L.n-1||v>=L.n-1)continue;
+    const i=u|0,j=v|0,a=u-i,b=v-j,h=(p,q)=>L.hm[q*L.n+p]/20;
+    return lerp(lerp(h(i,j),h(i+1,j),a),lerp(h(i,j+1),h(i+1,j+1),a),b)}
+  return 0}
+const floorAt=(x,z)=>onWalk(x,z)?.25:ground(x,z);
+function landMesh(L){
+  const p=new Int16Array(bytes_(L.p)),c=new Uint8Array(bytes_(L.c)),tris=p.length/9,d=new Float32Array(tris*30);
+  for(let t=0,o=0;t<tris;t++){const k=t*9,x=i=>p[k+i*3]/100+L.x,y=i=>p[k+i*3+1]/100,z=i=>p[k+i*3+2]/100+L.z;
+    const ax=x(1)-x(0),ay=y(1)-y(0),az=z(1)-z(0),bx=x(2)-x(0),by=y(2)-y(0),bz=z(2)-z(0);
+    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+    for(let i=0;i<3;i++){d[o++]=x(i);d[o++]=y(i);d[o++]=z(i);d[o++]=nx;d[o++]=ny;d[o++]=nz;d[o++]=c[t*3]/255;d[o++]=c[t*3+1]/255;d[o++]=c[t*3+2]/255;d[o++]=0}}
+  return buffer(d)}
+function landsPass(f){for(const L of LANDS)if(Math.abs(f.x-L.x)<430){L.mesh||=landMesh(L);put(L.mesh,I)}}
+// people made from the models: each pose is built once, then reused
+const PEOPLE={};for(const id of ['man','elf','exp']){const m=WORLD[id];PEOPLE[id]={n:m.n,h:m.h,p:new Int16Array(bytes_(m.p)),c:new Uint8Array(bytes_(m.c)),t:new Uint16Array(bytes_(m.t)),j:new Uint8Array(bytes_(m.j)),w:new Uint8Array(bytes_(m.w))}}
+const ANIMS={};for(const k in WORLD.anims)ANIMS[k]=new Float32Array(bytes_(WORLD.anims[k]));
+const poses=new Map();
+function personMesh(id,anim,frame,outfit){
+  const key=id+anim+frame+'/'+outfit;let mesh=poses.get(key);if(mesh)return mesh;
+  const m=PEOPLE[id],M=ANIMS[anim],base=frame*24*12,pos=new Float32Array(m.n*3),nor=new Float32Array(m.n*3),col=new Float32Array(m.n*3);
+  const shirt=outfit>0&&hex(OUTFITS[outfit][0]),pants=outfit>0&&hex(OUTFITS[outfit][1]);
+  for(let v=0;v<m.n;v++){const x=m.p[v*3]/1000,y=m.p[v*3+1]/1000,z=m.p[v*3+2]/1000;let X=0,Y=0,Z=0;
+    for(let k=0;k<4;k++){const w=m.w[v*4+k]/255;if(!w)continue;const o=base+m.j[v*4+k]*12;
+      X+=w*(M[o]*x+M[o+1]*y+M[o+2]*z+M[o+3]);Y+=w*(M[o+4]*x+M[o+5]*y+M[o+6]*z+M[o+7]);Z+=w*(M[o+8]*x+M[o+9]*y+M[o+10]*z+M[o+11])}
+    pos[v*3]=X;pos[v*3+1]=Y;pos[v*3+2]=Z;
+    let r=m.c[v*3]/255,g=m.c[v*3+1]/255,b=m.c[v*3+2]/255;
+    if(shirt){const lum=(r+g+b)/3,grey=Math.max(r,g,b)-Math.min(r,g,b)<.09;
+      if(y>.95&&y<1.52&&grey&&lum<.55){const s=clamp(lum/.33,.35,1.35);r=shirt[0]*s;g=shirt[1]*s;b=shirt[2]*s}
+      else if(y>.12&&y<.98&&b>=r&&lum<.4){const s=clamp(lum/.18,.45,1.5);r=pants[0]*s;g=pants[1]*s;b=pants[2]*s}}
+    col[v*3]=r;col[v*3+1]=g;col[v*3+2]=b}
+  const T_=m.t;
+  for(let t=0;t<T_.length;t+=3){const a=T_[t]*3,b=T_[t+1]*3,c=T_[t+2]*3,ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(const i of [a,b,c]){nor[i]+=nx;nor[i+1]+=ny;nor[i+2]+=nz}}
+  const d=new Float32Array(T_.length*10);
+  for(let k=0,o=0;k<T_.length;k++){const i=T_[k]*3,l=Math.hypot(nor[i],nor[i+1],nor[i+2])||1;
+    d[o++]=pos[i];d[o++]=pos[i+1];d[o++]=pos[i+2];d[o++]=nor[i]/l;d[o++]=nor[i+1]/l;d[o++]=nor[i+2]/l;d[o++]=col[i];d[o++]=col[i+1];d[o++]=col[i+2];d[o++]=0}
+  mesh=buffer(d);poses.set(key,mesh);
+  if(poses.size>110){const old=poses.keys().next().value;gl.deleteBuffer(poses.get(old).b);poses.delete(old)}
+  return mesh}
+function cycle(p){ // which step of the walk or run they are at
+  const v=p.moving===undefined?p.speed||1.6:p.moving;if(!(v>0))return['idle',0];
+  const run=v>3,n=run?10:12,far=p.walk/2.3;return[run?'run':'walk',Math.floor(far/(run?2.7:1.55)*n)%n]}
+const outfitOf=shirt=>Math.max(0,OUTFITS.findIndex(o=>o[0]===shirt));
+function hero(p,weapon,outfit){ // you (and your friend)
+  const [move,frame]=cycle(p),arm=weapon&&weapon.ammo?'gun':p.swing>0?'swing':'',anim=move+arm;
+  const down=p.down>0,model=chain(T(p.x,floorAt(p.x,p.z)+(p.y||0),p.z),RY(p.h),down?chain(T(0,.25,0),RX(-1.5708)):I);
+  put(personMesh('man',anim,frame,outfit),model);
+  if(!weapon||weapon.id==='fist')return;
+  const h=WORLD.hands[anim][frame],len=weapon.id==='bat'?.9:weapon.id==='rifle'?.95:weapon.id==='smg'?.5:.28;
+  hbox(chain(model,T(h[0],h[1]-.02,h[2]+len*.4)),weapon.id==='bat'?.09:.07,weapon.id==='bat'?.09:.11,len,weapon.id==='bat'?'#b98a4a':'#17181d')}
+function sitting(id,model,anim){put(personMesh(id,anim,0,id==='man'?prof.outfit:0),chain(model,T(0,-.14,-.12)))}
+// the farmers
+const at_=(L,x,z)=>({x:LANDS[L].x+x,z:LANDS[L].z+z});
+function villagers(){
+  const walk=(who,L,...pts)=>{const way=pts.map(q=>at_(L,...q));return newMan(way[0].x,way[0].z,0,{who,way,i:1,dir:1,speed:rnd(1.1,1.5),moving:1,walk:rnd(0,9)})};
+  const stand=(who,L,x,z,h)=>newMan(at_(L,x,z).x,at_(L,x,z).z,h,{who,moving:0});
+  return[walk('elf',1,[-70,-6],[-40,-3.5],[-12,0],[12,1]),walk('exp',1,[72,4],[45,1],[10,-1],[-20,-3]),walk('exp',0,[-54,10],[-12,10]),walk('elf',0,[12,-10],[52,-10]),
+    stand('elf',1,6,7,3.14),stand('exp',1,-19,6.5,3.14),stand('exp',1,-47,-7,.2),stand('elf',1,-8,-10,0),stand('exp',1,-55,27,2.4),stand('elf',1,-30,44,1.2),stand('exp',1,62,-6,-.3),stand('elf',0,-30,-26,.7)]}
+function villagersStep(dt){
+  const f=focus();if(f.x>-500)return;
+  for(const p of G.folk){
+    if(Math.hypot(p.x-f.x,p.z-f.z)>110)continue;
+    const c=G.me,d=Math.hypot(p.x-c.x,p.z-c.z);if(!G.foot&&d<2.4&&d>.01){p.x+=(p.x-c.x)/d*(2.4-d);p.z+=(p.z-c.z)/d*(2.4-d)}
+    if(p.way){const t=p.way[p.i],near=G.foot&&Math.hypot(p.x-f.x,p.z-f.z)<1.3;p.moving=near?0:p.speed;
+      if(!near)step(p,t.x,t.z,p.speed,dt);
+      p.wait=(p.wait||0)+dt;if(Math.hypot(t.x-p.x,t.z-p.z)<1.2||p.wait>60){p.wait=0;if(p.i+p.dir<0||p.i+p.dir>=p.way.length)p.dir*=-1;p.i+=p.dir}}
+    else if(G.foot&&Math.hypot(p.x-f.x,p.z-f.z)<4)p.h+=angle(Math.atan2(f.x-p.x,f.z-p.z)-p.h)*Math.min(1,dt*4)}}
+function villagersPass(f){
+  if(f.x>-480)return;
+  for(const p of G.folk)if(Math.hypot(p.x-f.x,p.z-f.z)<80){const [anim,frame]=cycle(p),s=PEOPLE[p.who].h;put(personMesh(p.who,anim,frame,0),chain(T(p.x,ground(p.x,p.z),p.z),RY(p.h),S(s,s,s)))}}
 function buildWorld(){
   buildKit();
   const g=builder(),{box,flat}=g;
@@ -256,7 +339,10 @@ function buildWorld(){
   for(const r of ROADS)for(let i=0;i<N;i++){const a=ROADS[i]+RW,b=ROADS[i+1]-RW;
     for(let p=a+5;p<b-4;p+=10){flat(r-.18,p,r+.18,p+4,.02,yellow,.2);flat(p,r-.18,p+4,r+.18,.02,yellow,.2)}
     for(let k=-RW+2;k<RW-1;k+=3.2){flat(r+k,a+.3,r+k+1.5,a+3,.025,white,.15);flat(a+.3,r+k,a+3,r+k+1.5,.025,white,.15)}}
-  for(const s of [-1,1]){box(s*(EDGE+.5),0,0,1,2.2,EDGE*2+2,walk);box(0,0,s*(EDGE+.5),EDGE*2+2,2.2,1,walk)}
+  for(const s of [-1,1])box(0,0,s*(EDGE+.5),EDGE*2+2,2.2,1,walk);
+  box(EDGE+.5,0,0,1,2.2,EDGE*2+2,walk);for(const s of [-1,1])box(-EDGE-.5,0,s*(EDGE+8.5)/2,1,2.2,EDGE-6.5,walk); // the west gate
+  flat(-712,-110,-EDGE-60,100,-.12,'#5a6a52');
+  for(const [a,b] of [[-550,-EDGE],[-712,-668]]){flat(a,-7,b,7,.02,'#3a3a40');for(let x=a+3;x<b-4;x+=9)flat(x,-.18,x+4,.18,.04,yellow,.2)}
   let seed=11;const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const tree=(x,z)=>{box(x,0,z,.6,3,.6,'#6b4a3a');box(x,2.8,z,3,1.8,3,'#2f7a46');box(x,4.4,z,1.8,1.5,1.8,'#3a9456')};
   for(const col of city)for(const B of col){
@@ -329,7 +415,7 @@ function flushBoxes(){if(!hn)return;gl.bindBuffer(gl.ARRAY_BUFFER,dyn);gl.buffer
 const TALL=.86; // a grown person next to a low sports car
 function human(p,weapon,seat,bite){
   const downed=p.down>0;
-  const base=seat||chain(T(p.x,(onWalk(p.x,p.z)?.25:0)+(p.y||0),p.z),RY(p.h),downed?chain(T(0,.25,0),RX(-1.5708)):I,S(TALL,TALL,TALL));
+  const base=seat||chain(T(p.x,floorAt(p.x,p.z)+(p.y||0),p.z),RY(p.h),downed?chain(T(0,.25,0),RX(-1.5708)):I,S(TALL,TALL,TALL));
   const moving=p.moving!==undefined?p.moving>0:true,sw=downed||seat||!moving?0:Math.sin(p.walk)*(p.flee>0||p.moving>5?.9:.55);
   const part=(col,pivot,a,size,off)=>hbox(chain(base,T(...pivot),RX(a),T(...off)),size[0],size[1],size[2],col);
   const shirt=p.hit>0?'#ff5a5a':p.shirt,eating=bite!==undefined,arm=seat?-1.1:p.swing>0?-1.5:weapon&&weapon.ammo?-1.45:-sw;
@@ -354,7 +440,7 @@ function drawBike(c,rider){
   hbox(at(0,.5,0),.4,.36,.55,'#6a6e78');hbox(at(.24,.45,-.55),.14,.14,1,'#aab0bc');
   hbox(at(0,.85,.82,-.38),.14,.95,.14,'#aab0bc');hbox(at(0,1.34,.66),.85,.07,.07,'#15161c');hbox(at(0,1.15,.82),.3,.24,.14,'#fff6d0',1);
   if(c.box){hbox(at(0,1.35,-.95),.75,.6,.62,'#e0a020');hbox(at(0,1.66,-.95),.77,.06,.64,'#15161c')}
-  if(rider)human(rider,null,chain(base,T(0,.22,-.3),RX(.12),S(TALL*.95,TALL*.95,TALL*.95)));
+  if(rider){if(rider.you)sitting('man',chain(base,T(0,.2,-.25)),'sit');else human(rider,null,chain(base,T(0,.22,-.3),RX(.12),S(TALL*.95,TALL*.95,TALL*.95)))}
 }
 // the view from the driving seat: rounded trim, a real wheel and dials, and the bonnet of your own car
 const cabins={},hoods={};
@@ -468,7 +554,7 @@ function unit(col,e=0){const id=col+e;if(cubes[id])return cubes[id];const c=hex(
 const S=(x,y,z)=>new Float32Array([x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]);
 function drawCar(c,shape){
   const l=c.look,m=carModel(l,shape),bounce=Math.sin(c.wheel*.7)*.012,size=l.size||1,lift=(l.height||0)+(size-1)*.34;
-  c.y=lerp(c.y||0,onWalk(c.x,c.z)?.25:0,.35);
+  c.y=lerp(c.y||0,floorAt(c.x,c.z),.35);
   const ground=chain(T(c.x,c.y,c.z),RY(c.h+c.slip));
   const base=chain(ground,T(0,bounce+lift,0),RZ(c.roll),RX(c.pitch));
   if(l.stripe){gl.uniform1f(U.design,l.stripe);gl.uniform3fv(U.paint,hex(l.paint));gl.uniform3fv(U.stripe,hex(l.stripeColor))}
@@ -741,7 +827,7 @@ const WEAPONS=[
   {id:'pistol',name:'مسدس',icon:'🔫',dmg:26,range:34,wait:.38,price:400,ammo:30,pack:60},
   {id:'smg',name:'رشاش صغير',icon:'⚡',dmg:15,range:30,wait:.11,price:900,ammo:90,pack:120},
   {id:'rifle',name:'بندقية',icon:'🎯',dmg:42,range:55,wait:.24,price:2000,ammo:60,pack:200}];
-const OUTFITS=[['#e8e8ee','#2c3a66','أبيض وكحلي'],['#c80f1e','#17171d','أحمر وأسود'],['#1f9e6a','#8a7a5a','أخضر وبيج'],['#15161c','#15161c','أسود كامل'],['#ffd400','#3a5a9a','أصفر وجينز'],['#7a3b8f','#e8e8ee','بنفسجي']];
+const OUTFITS=[['#5a5d64','#22263a','رمادي وكحلي'],['#c80f1e','#17171d','أحمر وأسود'],['#1f9e6a','#8a7a5a','أخضر وبيج'],['#15161c','#15161c','أسود كامل'],['#ffd400','#3a5a9a','أصفر وجينز'],['#7a3b8f','#e8e8ee','بنفسجي']];
 const newMan=(x,z,h,o={})=>({x,z,h,vx:0,vz:0,drift:1,y:0,vy:0,walk:0,hp:100,down:0,hit:0,swing:0,cool:0,shirt:pick(PAINTS),pants:pick(['#22263a','#3a2a22','#2a3a2a','#55586a']),skin:pick(['#8a5a3a','#a8744e','#6b4228','#c99a72']),hair:pick(['#14100c','#14100c','#3a2414','#d8d8d8']),...o});
 const focus=()=>G.foot?G.man:G.me;
 const hourNow=()=>(6+(G?.clock??prof.clock??150)/75)%24; // a day and a night are 15 minutes each
@@ -761,12 +847,13 @@ function townsfolk(near,first){ // leaves a door, walks the pavement, goes in so
   return p}
 // streets by the shops are busy, downtown is steady, many side streets are nearly empty
 const busyness=(i,j)=>PLACES.some(p=>!p.open&&p.b[0]===i&&Math.abs(p.b[1]-j)<1)?40:(i*5+j*3)%7===0?18:city[i][j].kind==='tower'?12:(i+j*2)%3===0?6:1;
-const crowd=()=>{const h=hourNow(),f=G.foot===undefined?G.me:focus(),n=busyness(blockOf(f.x),blockOf(f.z));return Math.round(n*(h>=6&&h<20?1:h>=20&&h<23?.5:.2))};
+const crowd=()=>{const h=hourNow(),f=G.foot===undefined?G.me:focus(),n=busyness(blockOf(f.x),blockOf(f.z));return f.x<-500?0:Math.round(n*(h>=6&&h<20?1:h>=20&&h<23?.5:.2))};
 function openInit(){
   const m=G.me;G.foot=true;G.man=newMan(m.x-Math.cos(m.h)*2.6,m.z+Math.sin(m.h)*2.6,m.h,{shirt:OUTFITS[prof.outfit][0],pants:OUTFITS[prof.outfit][1],skin:'#7a4a30',hair:'#14100c'});
   G.yaw=m.h;G.pitch=0;G.clock=prof.clock??150;G.peds=[];for(let i=0;i<crowd();i++)G.peds.push(townsfolk(G.man,true));
   G.parked=[];const spots=[[-30,-8,1.5708],[30,8,-1.5708],[-8,45,0],[88,-35,0],[-72,110,3.1416],[120,72,1.5708],[-130,-72,-1.5708],[8,-140,3.1416]];
   spots.forEach(([x,z,h],i)=>{const k=KEYS[i%4],c=car({car:k,...look(k),paint:CARS[k].pal[0],rim:CARS[k].pal[7],neon:'',spoiler:0,stripe:0,splitter:0,skirts:0,scoop:0,size:1,height:0,camber:0},x,z,h);G.parked.push(c)});
+  G.folk=villagers();
   G.police=[];G.cops=[];G.gang=[];G.tracers=[];G.job=null;G.way=null;G.stars=0;G.calm=0;G.sent=0;G.armor=0;G.weapon=prof.guns[G.weaponWant]?G.weaponWant:0;
   // the people who work behind the counters
   G.staff=PLACES.filter(p=>!p.open).map(p=>newMan(p.cx,p.z0+10.6,3.1416,{moving:0,shirt:p.col,pants:'#22263a',kind:p.id==='police'?'cop':undefined}));
@@ -884,6 +971,7 @@ function openUpdate(dt){
       if(d<2&&d>.01&&m.y<1){m.x+=dx/d*(2-d);m.z+=dz/d*(2-d);if(sp>7&&!(c.bumped>G.clock)){c.bumped=G.clock+1;hurtPlayer(sp*2);play('crash',.6)}}}
     if(input.fire)attack();
   }
+  villagersStep(dt);
   // people
   const f=focus(),speed=G.foot?0:Math.hypot(me.vx,me.vz);
   const want=crowd();if(G.peds.length<want)G.peds.push(townsfolk(f));
@@ -930,7 +1018,8 @@ function eat(heal){
   const p=PLACES[0];G.eating={t:7,heal,seat:SEATS[0]};const m=G.man;m.x=p.cx+SEATS[0].dx;m.z=p.z0+SEATS[0].dz;m.h=SEATS[0].h;m.y=0;release();say('بالهنا والشفا',2)}
 function eatStep(dt){const e=G.eating;e.t-=dt;G.man.hp=Math.min(100,G.man.hp+e.heal*dt/7);if(e.t<=0){G.eating=null;G.man.x-=Math.sin(e.seat.h)*.1;G.man.z-=2;say('شبعت 👌',1.4)}}
 function diner(p,seat,time){ // someone sitting at a table with a plate in front
-  const at=chain(T(p.x,.27,p.z),RY(seat.h),S(TALL,TALL,TALL));human(p,null,at,Math.max(0,Math.sin(time*3.2)));
+  const bite=Math.max(0,Math.sin(time*3.2));
+  if(p===G.man)sitting('man',chain(T(p.x,0,p.z),RY(seat.h)),bite>.5?'eat1':'sit');else human(p,null,chain(T(p.x,.27,p.z),RY(seat.h),S(TALL,TALL,TALL)),bite);
   const tx=p.x+Math.sin(seat.h)*.85,tz=p.z+Math.cos(seat.h)*.85;
   hbox(T(tx,1.2,tz),.5,.04,.5,'#f4f4f4');hbox(T(tx,1.26,tz),.28,.1,.28,'#c8862a');hbox(T(tx,1.3,tz+.02),.2,.06,.2,'#7a3a1a');hbox(T(tx+.34,1.33,tz),.12,.26,.12,'#c02020')}
 function spotHere(){const f=focus();const p=PLACES.find(p=>Math.hypot(f.x-p.x,f.z-p.z)<(p.open?10:p.id==='stadium'?7:4.5));return p?{p:p.id,name:p.name,icon:p.icon}:null}
@@ -979,7 +1068,7 @@ function view(eye,target,fov,shiftX=0){
 }
 function carsPass(list){
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
-  for(const c of list){if(c.look.car==='bike')continue;put(shadow,chain(T(c.x,onWalk(c.x,c.z)?.25:0,c.z),RY(c.h+c.slip)));
+  for(const c of list){if(c.look.car==='bike')continue;put(shadow,chain(T(c.x,floorAt(c.x,c.z),c.z),RY(c.h+c.slip)));
     if(c.look.neon){const col=hex(c.look.neon);glowDisc(c.x,c.z,.1,2.5,3.7,c.h+c.slip,col,.75+Math.sin(performance.now()/300)*.1)}}
   flush();
   gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,1);
@@ -1012,7 +1101,7 @@ function draw(dt){
   else{let d=Math.max(G.cam.d,8);
     // pull the camera in front of buildings
     for(let i=0;i<6;i++){const probe={x:me.x-s*d,z:me.z-k*d,vx:0,vz:0,h:0,drift:1},px=probe.x,pz=probe.z;collide(probe,.3);if(Math.hypot(probe.x-px,probe.z-pz)<.05)break;d*=.82}
-    eye=[me.x-s*d+rnd(-sh,sh),(mode===1?8:4.8)+intro*.5+rnd(-sh,sh)+(G.cam.d-d)*.35,me.z-k*d+rnd(-sh,sh)];target=[me.x+s*4*(1-intro),.6,me.z+k*4*(1-intro)]}
+    eye=[me.x-s*d+rnd(-sh,sh),(me.y||0)+(mode===1?8:4.8)+intro*.5+rnd(-sh,sh)+(G.cam.d-d)*.35,me.z-k*d+rnd(-sh,sh)];target=[me.x+s*4*(1-intro),.6+(me.y||0),me.z+k*4*(1-intro)]}
   view(eye,target,mode===2&&!intro&&me.look.car!=='bike'?1.28:clamp(1+v/300+(me.burning?.12:0),1,1.35));
   const seat=mode===2&&!intro&&me.look.car!=='bike';
   scene(a,seat);
@@ -1023,13 +1112,13 @@ function drawFoot(dt){
   if(G.eating){const p=PLACES[0],m=G.man;view([p.cx-2.6,2.9,p.z0+1],[m.x+.5,1.25,m.z],1);scene(0,false);drawHud(0);return}
   const m=G.man,s=Math.sin(G.yaw),k=Math.cos(G.yaw),gun=WEAPONS[G.weapon].ammo;let d=gun?6.2:9;
   for(let i=0;i<7;i++){const probe={x:m.x-s*d,z:m.z-k*d,vx:0,vz:0,h:0,drift:1},px=probe.x,pz=probe.z;collide(probe,.3);if(Math.hypot(probe.x-px,probe.z-pz)<.05)break;d*=.82}
-  const sh=G.shake*.3,side_=gun?.9:0,eye=[m.x-s*d-k*side_+rnd(-sh,sh),3.3+G.pitch*4+m.y*.5+(9-d)*.25,m.z-k*d+s*side_+rnd(-sh,sh)];
-  view(eye,[m.x+s*3-k*side_,1.8-G.pitch*2+m.y*.5,m.z+k*3+s*side_],1.05);
+  const sh=G.shake*.3,side_=gun?.9:0,eye=[m.x-s*d-k*side_+rnd(-sh,sh),3.3+ground(m.x,m.z)+G.pitch*4+m.y*.5+(9-d)*.25,m.z-k*d+s*side_+rnd(-sh,sh)];
+  view(eye,[m.x+s*3-k*side_,1.8+ground(m.x,m.z)-G.pitch*2+m.y*.5,m.z+k*3+s*side_],1.05);
   scene(G.yaw,false);drawHud(0);
 }
 function scene(a,inside){
   const me=G.me,free=G.mode==='free',f=free?focus():me;
-  if(f.x>700)put(arena,I);else{put(world,I);buildingsPass(f,a)}
+  if(f.x>700)put(arena,I);else{put(world,I);buildingsPass(f,a);landsPass(f)}
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
   for(const [a1,b] of G.skids){const dx=b.x-a1.x,dz=b.z-a1.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*.18,nz=dx/l*.18;
     Q([[a1.x+nx,.07,a1.z+nz],[a1.x-nx,.07,a1.z-nz],[b.x-nx,.07,b.z-nz],[b.x+nx,.07,b.z+nz]],[.03,.02,.04],.72)}
@@ -1046,7 +1135,7 @@ function scene(a,inside){
   const list=[...G.cars.filter(c=>!c.away&&!(c.remote&&c.man)&&!(inside&&c===me)),...[...G.traffic,...(G.parked||[]),...(G.police||[])].filter(t=>Math.hypot(t.x-f.x,t.z-f.z)<150)];
   carsPass(list);
   gl.uniform1f(U.shine,0);
-  for(const c of list)if(c.look.car==='bike'){const mine=c===me&&!G.foot;drawBike(c,mine?{...RIDER,shirt:OUTFITS[prof.outfit][0]}:c.ridden||c.remote?{...RIDER,shirt:c.shirt||'#2a5ad0'}:null)}
+  for(const c of list)if(c.look.car==='bike'){const mine=c===me&&!G.foot;drawBike(c,mine?{...RIDER,you:1}:c.ridden||c.remote?{...RIDER,shirt:c.shirt||'#2a5ad0'}:null)}
   if(free){
     const red=Math.floor(now*5)&1;for(const c of [...G.police,...G.traffic.filter(t=>t.patrol&&Math.hypot(t.x-f.x,t.z-f.z)<150)])for(const q of [-.3,.3])hbox(chain(T(c.x,(c.y||0)+1.95,c.z),RY(c.h),T(q,0,0)),.55,.16,.3,(q<0)^(red&&G.police.includes(c))?'#ff2030':'#2060ff',1);
     const near=p=>{const dx=p.x-f.x,dz=p.z-f.z,d=Math.hypot(dx,dz);return d<12||(d<85&&dx*Math.sin(a)+dz*Math.cos(a)>-8)};
@@ -1055,8 +1144,9 @@ function scene(a,inside){
     const rest=PLACES[0];
     if(Math.hypot(rest.cx-f.x,rest.z0-f.z)<60){const hr=hourNow();if(hr>=7&&hr<23)for(const k of [1,2])diner(newMan(rest.cx+SEATS[k].dx,rest.z0+SEATS[k].dz,0,{shirt:k<2?'#2a5ad0':'#1f9e6a',pants:'#22263a',skin:'#7a4a30',hair:'#14100c'}),SEATS[k],now*.6+k*2)}
     if(G.eating)diner(G.man,G.eating.seat,now*.6);
-    else if(G.foot)human(G.man,WEAPONS[G.weapon]);
-    if(G.other?.man&&!G.other.away)human(G.other.man,WEAPONS[G.other.man.weapon]);
+    else if(G.foot)hero(G.man,WEAPONS[G.weapon],prof.outfit);
+    villagersPass(f);
+    if(G.other?.man&&!G.other.away)hero(G.other.man,WEAPONS[G.other.man.weapon],outfitOf(G.other.man.shirt));
     if(G.job?.id==='taxi'&&!G.job.stage)human(newMan(G.job.x,G.job.z,now,{moving:0,shirt:'#ffd400',pants:'#22263a',skin:'#8a5a3a',hair:'#14100c'}))}
   flushBoxes();
   gl.uniform1f(U.flat_,1);
@@ -1189,6 +1279,7 @@ function drawMap(car_){
   ctx.translate(cx,cy);ctx.rotate(head);
   const P=(x,z)=>[-(x-me.x)*k,-(z-me.z)*k];
   ctx.strokeStyle='#ffffff55';ctx.lineWidth=RW*2*k*.8;ctx.beginPath();
+  if(!G.path){ctx.moveTo(...P(-EDGE,0));ctx.lineTo(...P(-712,0));for(const L of LANDS){for(const q of L.walls){const a=P(q[0],q[1]),b=P(q[2],q[3]);ctx.fillStyle='#ffffff44';ctx.fillRect(b[0],b[1],a[0]-b[0],a[1]-b[1])}}}
   for(const r of G.path?[]:ROADS){let a=P(r,-EDGE),b=P(r,EDGE);ctx.moveTo(...a);ctx.lineTo(...b);a=P(-EDGE,r);b=P(EDGE,r);ctx.moveTo(...a);ctx.lineTo(...b)}ctx.stroke();
   if(G.path){ctx.strokeStyle='#ffc94d';ctx.lineWidth=3;ctx.beginPath();G.path.forEach((p,i)=>{const q=P(p.x,p.z);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();ctx.stroke()}
   const dot=(x,z,col,r)=>{let [a,b]=P(x,z);const d=Math.hypot(a,b),m=s/2-5;if(d>m){a*=m/d;b*=m/d}circle(a,b,r,col,'#fff')};
@@ -1206,20 +1297,21 @@ function freeHud(R_){
   if(G.job)text((G.job.id==='delivery'?'📦':G.job.id==='taxi'?'🚕':'💀 '+G.gang.filter(p=>p.down<=0).length)+' '+Math.ceil(G.job.time)+' ث',R_,98,15,'#ffe14a','right');
   if(G.other&&!G.other.away){const o=G.other.man||G.other;text((friend||'صاحبك')+' '+Math.round(Math.hypot(o.x-focus().x,o.z-focus().z))+'م',R_,116,13,'#bfe9ff','right')}
 }
-const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/(EDGE*2)}};
+const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/1400}};
 function bigMap(v){G.map=v;release()}
 function drawBigMap(){
-  const b=mapBox(),P=(x,z)=>[b.x+b.s/2-x*b.k,b.y+b.s/2-z*b.k];ctx.fillStyle='#0d0b1cf2';ctx.fillRect(0,0,W,H);
+  const b=mapBox(),P=(x,z)=>[b.x+b.s/2-(x-WEST)*b.k,b.y+b.s/2-z*b.k];ctx.fillStyle='#0d0b1cf2';ctx.fillRect(0,0,W,H);
   ctx.fillStyle='#23204a';ctx.fillRect(b.x,b.y,b.s,b.s);ctx.strokeStyle='#8a86b0';ctx.lineWidth=RW*2*b.k*.8;ctx.beginPath();
-  for(const r of ROADS){ctx.moveTo(...P(r,-EDGE));ctx.lineTo(...P(r,EDGE));ctx.moveTo(...P(-EDGE,r));ctx.lineTo(...P(EDGE,r))}ctx.stroke();
+  for(const r of ROADS){ctx.moveTo(...P(r,-EDGE));ctx.lineTo(...P(r,EDGE));ctx.moveTo(...P(-EDGE,r));ctx.lineTo(...P(EDGE,r))}ctx.moveTo(...P(-EDGE,0));ctx.lineTo(...P(-712,0));ctx.stroke();
+  for(const L of LANDS){const a=P(L.x+L.half,L.z+L.half),h=L.half*2*b.k;ctx.fillStyle='#3f7a4a';ctx.fillRect(a[0],a[1],h,h);text(L.name,a[0]+h/2,a[1]-4,12)}
   for(const p of PLACES){const q=P(p.x,p.z);circle(q[0],q[1],10,p.col,'#fff');text(p.icon,q[0],q[1]+4,11)}
   if(G.way){const q=P(G.way.x,G.way.z);text('📍',q[0],q[1],20)}
   const f=focus(),q=P(f.x,f.z);circle(q[0],q[1],7,'#fff','#f22');text('إنت',q[0],q[1]-10,12);
   const side_=b.x>90;text('المس أي مكان تحط علامة',side_?b.x/2:W/2,side_?H/2:16,side_?11:13);text('✕ اقفل',W-42,26,16,'#ffc94d');
 }
 function mapTap(x,y){const b=mapBox();if(x>W-90&&y<50){bigMap(false);return}
-  const p=PLACES.find(p=>Math.hypot(x-(b.x+b.s/2-p.x*b.k),y-(b.y+b.s/2-p.z*b.k))<14);
-  if(x>=b.x&&x<=b.x+b.s&&y>=b.y&&y<=b.y+b.s){G.way=p?{x:p.x,z:p.z}:{x:(b.x+b.s/2-x)/b.k,z:(b.y+b.s/2-y)/b.k};say(p?'علّمت على '+p.name:'حطيت علامة',1.2)}
+  const p=PLACES.find(p=>Math.hypot(x-(b.x+b.s/2-(p.x-WEST)*b.k),y-(b.y+b.s/2-p.z*b.k))<14);
+  if(x>=b.x&&x<=b.x+b.s&&y>=b.y&&y<=b.y+b.s){G.way=p?{x:p.x,z:p.z}:{x:(b.x+b.s/2-x)/b.k+WEST,z:(b.y+b.s/2-y)/b.k};say(p?'علّمت على '+p.name:'حطيت علامة',1.2)}
   bigMap(false)}
 function drawHud(v){
   const me=G.me,b=buttons(),cx=W/2;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
