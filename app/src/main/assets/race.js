@@ -102,13 +102,15 @@ function collide(c,r){ // pushes things out of walls; returns how hard it hit
   const block=b=>{const qx=clamp(c.x,b[0],b[2]),qz=clamp(c.z,b[1],b[3]),dx=c.x-qx,dz=c.z-qz,d=Math.hypot(dx,dz);
     if(d>0){if(d<r)bounce(dx/d,dz/d,r-d)}
     else{const e=[[c.x-b[0],-1,0],[b[2]-c.x,1,0],[c.z-b[1],0,-1],[b[3]-c.z,0,1]].sort((p,q)=>p[0]-q[0])[0];bounce(e[1],e[2],e[0]+r)}};
-  if(c.x<-EDGE+r||c.z>EDGE-r){
-    let best=null,off=1e9;for(const q of OUT_AREAS){const x=clamp(c.x,q[0]+r,q[2]-r),z=clamp(c.z,q[1]+r,q[3]-r),d=Math.hypot(x-c.x,z-c.z);if(d<off){off=d;best=[x,z]}}
+  if(!inCity(c.x,c.z,r)){ // the open country: roads, villages, Dubai and the mosque
+    let best=null,off=1e9;
+    for(const q of AREAS){const x=clamp(c.x,q[0]+r,q[2]-r),z=clamp(c.z,q[1]+r,q[3]-r),d=Math.hypot(x-c.x,z-c.z);if(d<off){off=d;best=[x,z]}}
+    if(off>0)for(const [ax,az,bx,bz] of SEGS){const dx=bx-ax,dz=bz-az,t=clamp(((c.x-ax)*dx+(c.z-az)*dz)/(dx*dx+dz*dz),0,1),px=ax+dx*t,pz=az+dz*t,q=Math.hypot(c.x-px,c.z-pz),max=9-r,d=Math.max(0,q-max);
+      if(d<off){off=d;best=q>max?[px+(c.x-px)/q*max,pz+(c.z-pz)/q*max]:[c.x,c.z]}}
     if(off>.001)bounce((best[0]-c.x)/off,(best[1]-c.z)/off,off);
-    for(const L of LANDS)if(Math.abs(c.x-L.x)<L.half+4)for(const b of L.walls)block(b);
-    if(c.x<-EDGE||c.z>EDGE)return hard}
-  if(c.x>EDGE-r)bounce(-1,0,c.x-(EDGE-r));
-  if(c.z<-EDGE+r)bounce(0,1,-EDGE+r-c.z);
+    for(const L of LANDS)if(Math.abs(c.x-L.x)<L.half+4&&Math.abs(c.z-L.z)<L.half+4)for(const b of L.walls)block(b);
+    for(const b of SOLIDS)if(Math.abs(c.x-b[0])<50&&Math.abs(c.z-b[1])<50)block(b);
+    if(!inCity(c.x,c.z))return hard}
   for(const b of city[blockOf(c.x)][blockOf(c.z)].boxes)block(b);
   return hard;
 }
@@ -178,22 +180,48 @@ function hum(name,vol,rate=1){let l=loops[name];if(!l){if(vol<=0)return;l=loops[
 function quiet(){for(const k in loops)loops[k]?.stop();loops={}}
 
 // ---- 3D ----
-const VS=`attribute vec3 p,n,c;attribute float e;uniform mat4 vp,model;uniform vec3 eye;uniform float flat_,shine,lit;uniform mediump float design;uniform vec3 sun,paint;varying vec4 loc;
+const VS=`attribute vec3 p,n,c;attribute float e;uniform mat4 vp,model;uniform vec3 eye;uniform float flat_,shine;uniform mediump float lit,design;uniform vec3 sun,paint;varying vec4 loc;
+varying vec3 wpos,wn;varying float win;
 varying vec4 col;varying vec3 away;
 void main(){vec4 w=model*vec4(p,1.);away=w.xyz-eye;gl_Position=vp*w;
-loc=vec4(p,0.);if(flat_>.5){col=vec4(c,e);return;}
+loc=vec4(p,0.);win=0.;wpos=w.xyz;wn=vec3(0.,1.,0.);if(flat_>.5){col=vec4(c,e);return;}
 vec3 base=c;if(design>0.&&distance(c,paint)<.02)loc.w=1.;
-vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;vec3 L=normalize(vec3(-.45,.75,.35));
+vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;wn=nn;if(e>.39&&e<.41)win=1.;vec3 L=normalize(vec3(-.45,.75,.35));
 vec3 col3=base*(.42+.62*max(dot(nn,L),0.)+.14*max(nn.y,0.))*sun;
 float spec=pow(max(dot(nn,normalize(L+v)),0.),28.)*shine, rim=pow(1.-max(dot(nn,v),0.),3.)*shine;
 col3+=vec3(1.,.93,.85)*spec*.7+vec3(.9,.45,.6)*rim*.3;
 col=vec4(mix(col3,c,e*(.35+.65*lit)),1.);}`;
-const FS=`precision mediump float;uniform vec3 sky,stripe;uniform float design;varying vec4 loc;varying vec4 col;varying vec3 away;
+const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec3 sky,stripe;uniform mediump float design,lit;uniform float fog;varying vec4 loc;varying vec4 col;varying vec3 away;varying vec3 wpos,wn;varying float win;
+float rnd_(vec3 c){return fract(sin(dot(c,vec3(12.99,78.23,37.72)))*4375.85);}
+// what you see through a window: a furnished room with its lamp on
+vec3 room(){vec3 d=normalize(away);bool ax=abs(wn.x)>abs(wn.z);
+float u=ax?wpos.z:wpos.x,du=ax?d.z:d.x,dn=max(abs(ax?d.x:d.z),.05),y=wpos.y,dy=d.y;
+du+=du>=0.?.001:-.001;dy+=dy>=0.?.001:-.001;
+float cu=floor(u/3.2),cy=floor(y/2.8),fu=u-cu*3.2,fy=y-cy*2.8;
+float tu=(step(0.,du)*3.2-fu)/du,ty=(step(0.,dy)*2.8-fy)/dy,tn=2.6/dn,t=min(tn,min(tu,ty));
+float hu=(fu+du*t)/3.2,hy=(fy+dy*t)/2.8,z=dn*t/2.6;
+float h=rnd_(vec3(cu,cy,floor((ax?wpos.x:wpos.z)/6.)));
+vec3 wall=h<.25?vec3(1.,.86,.62):h<.5?vec3(.72,.86,.98):h<.75?vec3(.96,.74,.7):vec3(.82,.93,.76);
+vec3 c=wall;
+if(t==tn){if(hy<.3&&hu>.14&&hu<.66)c=h<.5?vec3(.55,.2,.18):vec3(.18,.28,.52);
+else if(hy>.48&&hy<.74&&hu>.28&&hu<.52)c=h<.5?vec3(.2,.55,.4):vec3(.9,.6,.2);
+else if(hu>.76&&hu<.9&&hy<.62)c=vec3(.45,.3,.18);
+if(length(vec2((hu-.83)*1.2,hy-.68))<.09)c=vec3(1.4,1.25,.8);}
+else if(t==ty){if(dy<0.)c=vec3(.5,.33,.2)*(mod(floor(hu*8.)+floor(z*8.),2.)<1.?1.:.82);else c=length(vec2(hu-.5,z-.5))<.14?vec3(1.5,1.4,1.05):vec3(.95,.93,.88);}
+else c=wall*(z>.4&&z<.72&&hy<.7?.5:.78);
+return c*(1.-.22*z);}
 void main(){vec3 rgb=col.rgb;
+if(win>.5&&abs(wn.y)<.5){vec3 r=room();rgb=mix(rgb,r,.42+.55*lit);
+float u=abs(wn.x)>abs(wn.z)?wpos.z:wpos.x;if(mod(u,1.6)<.07)rgb*=.45;}
 if(loc.w>.99){float x=abs(loc.x),y=loc.y;bool on_=false;
 if(design<1.5)on_=x>.12&&x<.38;else if(design<2.5)on_=x<.34;else if(design<3.5)on_=y>.42&&y<.56&&x>.6;else on_=y>.86;
 if(on_)rgb=stripe*(.25+dot(col.rgb,vec3(.5,.5,.5)));}
-gl_FragColor=vec4(mix(rgb,sky,clamp((length(away*.01)*100.-70.)/170.,0.,1.)),col.a);}`;
+gl_FragColor=vec4(mix(rgb,sky,fog*clamp((length(away*.01)*100.-70.)/170.,0.,1.)),col.a);}`;
 let glError='';
 const cv=R('racecv'),hud=R('racehud'),ctx=hud.getContext('2d');
 let gl,prog,U,A,world,shadow,models={},dyn;
@@ -205,7 +233,7 @@ function setup(){
   for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
   gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){glError=gl.getProgramInfoLog(prog)||'link';console.error('link '+glError)}gl.useProgram(prog);
-  U={};for(const n of ['vp','model','eye','sky','flat_','shine','lit','sun','design','paint','stripe'])U[n]=gl.getUniformLocation(prog,n);
+  U={};for(const n of ['vp','model','eye','sky','flat_','shine','lit','sun','design','paint','stripe','fog'])U[n]=gl.getUniformLocation(prog,n);
   A=['p','n','c','e'].map(n=>gl.getAttribLocation(prog,n));
   gl.enable(gl.DEPTH_TEST);dyn=gl.createBuffer();
   buildWorld();
@@ -226,8 +254,8 @@ const RY=a=>{const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0
 const RZ=a=>{const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1])};
 
 // the sky changes slowly: dawn, day, golden afternoon, sunset, dusk, night
-const SKY_KEYS=[[0,'#05030f','#1d1a44',[.68,.72,.98],1],[4.6,'#0b0a24','#2a2350',[.68,.7,.95],1],[5.8,'#3a3a7a','#e8907a',[.95,.85,.85],.55],[7.4,'#3f8fe0','#a9d8f5',[1.12,1.12,1.08],0],
-  [15.5,'#3f8fe0','#a9d8f5',[1.12,1.12,1.08],0],[17,'#4a78c8','#f2c888',[1.14,1,.82],.15],[18.3,'#3a4a8a','#f08a5c',[1.08,.82,.72],.5],[19.4,'#241f5a','#9a4a80',[.82,.66,.84],.8],[20.6,'#05030f','#1d1a44',[.68,.72,.98],1],[24,'#05030f','#1d1a44',[.68,.72,.98],1]];
+const SKY_KEYS=[[0,'#05030f','#1d1a44',[.62,.66,.92],1],[5,'#0b0a24','#2a2350',[.65,.67,.92],1],[6,'#3a3a7a','#e8907a',[.95,.85,.85],.55],[7,'#3f8fe0','#a9d8f5',[1.12,1.12,1.08],0],
+  [17,'#3f8fe0','#a9d8f5',[1.12,1.12,1.08],0],[18,'#3a4a8a','#f08a5c',[1.1,.84,.72],.4],[19,'#05030f','#1d1a44',[.62,.66,.92],1],[24,'#05030f','#1d1a44',[.62,.66,.92],1]];
 function skyState(){
   if(prof.time!=='auto')return SKIES[prof.time];const h=hourNow();let i=1;while(i<SKY_KEYS.length-1&&SKY_KEYS[i][0]<h)i++;
   const a=SKY_KEYS[i-1],b=SKY_KEYS[i],t=clamp((h-a[0])/(b[0]-a[0]),0,1),col=k=>'#'+hex(a[k]).map((v,j)=>Math.round(lerp(v,hex(b[k])[j],t)*255).toString(16).padStart(2,'0')).join('');
@@ -256,17 +284,253 @@ function buildKit(){
     const q=new Int16Array(u.buffer),d=[];
     for(let t=0;t<q.length;t+=12){const p=[0,1,2].map(k=>[q[t+k*4]/5000,q[t+k*4+1]/5000,q[t+k*4+2]/5000]);
       const a=[0,1,2].map(i=>p[1][i]-p[0][i]),b=[0,1,2].map(i=>p[2][i]-p[0][i]),nn=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],l=Math.hypot(...nn)||1;
-      const c=pal[q[t+3]],glass=c[2]>c[0]+.12&&c[2]>.55?.4:0; // windows glow at night
+      const c=pal[q[t+3]],glass=c[2]>c[0]+.12&&c[2]>.55?.4:0; // .4 marks a window: the shader puts a room behind it
+       // windows glow at night
       for(const v of p)d.push(v[0],v[1],v[2],nn[0]/l,nn[1]/l,nn[2]/l,c[0],c[1],c[2],glass)}
     kitMesh[n]=buffer(d)}
 }
 // ---- two villages west of the city, and real people ----
-const WORLD=window.WORLD,WEST=-250,NORTH=157; // WEST: the middle of the whole map, side to side
+const WORLD=window.WORLD,WEST=-170,NORTH=-610; // WEST: the middle of the whole map, side to side
 const bytes_=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
 const LANDS=['town','lane'].map((id,i)=>{const v=WORLD[id];return{...v,id,name:i?'القرية':'البلدة',hm:new Int8Array(bytes_(v.h)),n:Math.round(v.half*2/v.step)+1,
   walls:v.box.map(b=>[b[0]+v.x,b[1]+v.z,b[2]+v.x,b[3]+v.z]),mesh:null}});
-const OUT_AREAS=[[-EDGE,-EDGE,EDGE,EDGE],[-820,-8,-478,8],[-989,-94,-810,83],[-7,478,7,722],[-60,716,60,804]];
+// ---- the whole country: winding roads, mountains, rivers, Dubai, the mosque ----
+const WAYS={
+  west:[[-EDGE,0],[-560,34],[-640,58],[-716,30],[-772,-12],[-815,-2],[-860,-4],[-900,-5],[-950,-9],[-985,-13]],
+  north:[[0,EDGE],[48,545],[68,612],[22,664],[0,716],[0,760]],
+  south:[[0,-EDGE],[0,-560],[70,-660],[90,-800],[-10,-920],[-95,-1050],[-60,-1190],[50,-1310],[60,-1450],[0,-1570],[0,-1700]],
+  east:[[EDGE,0],[545,0]]};
+const SEGS=Object.values(WAYS).flatMap(w=>w.slice(1).map((b,i)=>[w[i][0],w[i][1],b[0],b[1]]));
+const MX=590; // the mosque, where the sun goes down
+const AREAS=[[-EDGE,-EDGE,EDGE,EDGE],[-989,-94,-810,83],[-60,716,60,804],[522,-50,662,50],[-165,-2030,165,-1692]];
+const RIVERS=[-800,-1450];
+const roadX=(way,z)=>{for(let i=1;i<way.length;i++){const a=way[i-1],b=way[i];if((a[1]-z)*(b[1]-z)<=0&&a[1]!==b[1])return lerp(a[0],b[0],(z-a[1])/(b[1]-a[1]))}return 0};
+const BRIDGE=[.45,.45,.61,.76,.89,1,1.09,1.16,1.2,1.23,1.25,1.23,1.2,1.16,1.09,1,.89,.76,.61,.45,.45]; // the stone bridge in the village
+const inCity=(x,z,r=0)=>Math.abs(x)<=EDGE-r&&Math.abs(z)<=EDGE-r;
+// thin things you can walk or drive into outside the city
+const SOLIDS=[];
+const solid=(x,z,w,l)=>SOLIDS.push([x-w/2,z-l/2,x+w/2,z+l/2]);
+const LAMPS=[];
+for(const L of LANDS)if(L.id==='lane')L.walls.push([-879,-8.6,-861,-8.1],[-879,-2.7,-861,-2.2]); // the bridge's side walls
+const MOSQUE_WALLS=[[560,-30.4,620,-29.6],[560,-30,560.8,10],[619.2,-30,620,10],[560,9.6,580,10.4],[600,9.6,620,10.4],
+  [554,12,558,16],[622,12,626,16],[532,36.3,552,37]];
+SOLIDS.push(...MOSQUE_WALLS);
+const DUBAI={towers:[],palms:[]};
+(function(){const names=['skyscraper-a','skyscraper-b','skyscraper-e','i'];let n=0;
+  for(const x of [-118,-58,58,118])for(let z=-1730;z>=-1940;z-=52){const s=13+n*5%7,tall=2.2+(n*7%5)*.55;if(x===118&&z<-1900){n++;continue}
+    DUBAI.towers.push({name:names[n%4],x,z,s,tall,yaw:(n%4)*1.5708});solid(x,z,s*1.7,s*1.7);n++}
+  solid(0,-1975,34,34);solid(122,-1985,26,20);solid(0,-1845,13,13);
+  for(let z=-1710;z>=-1920;z-=26)for(const x of [-13,13]){DUBAI.palms.push([x,z]);solid(x,z,.7,.7)}})();
+const roadStrip=(g,a,b,half,y,col,e)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*half,nz=dx/l*half;
+  g.quad([a[0]+nx,y,a[1]+nz],[b[0]+nx,y,b[1]+nz],[b[0]-nx,y,b[1]-nz],[a[0]-nx,y,a[1]-nz],hex(col),e)};
+function cone(g,x,y,z,r0,r1,h,col,sides=9,e=0){const c=typeof col==='string'?hex(col):col;for(let i=0;i<sides;i++){const a=i/sides*6.283,b=(i+1)/sides*6.283,P=(t,r,yy)=>[x+Math.cos(t)*r,yy,z+Math.sin(t)*r];g.quad(P(a,r0,y),P(b,r0,y),P(b,r1,y+h),P(a,r1,y+h),c,e)}}
+function dome(g,x,y,z,r,col,h=r){for(let k=0;k<6;k++){const a=k/6*1.5708,b=(k+1)/6*1.5708;cone(g,x,y+Math.sin(a)*h,z,Math.cos(a)*r,Math.cos(b)*r,(Math.sin(b)-Math.sin(a))*h,col,18)}}
+function crescent(g,x,y,z){g.box(x,y,z,.25,2,.25,'#e8b830',.6);for(let i=0;i<9;i++){const a=.9+i/8*4.5;g.box(x+Math.cos(a)*.9,y+2.6+Math.sin(a)*.9,z,.4,.4,.25,'#e8b830',.6)}}
+let countryMesh,dubaiMesh,mosqueMesh,mosqueRoof;
+function countryBuild(){
+  let seed=5;const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const g=builder(),{box,flat}=g;
+  flat(-460,-1690,460,-EDGE-60,-.13,'#5a6a52');flat(EDGE+60,-200,700,200,-.13,'#5a6a52');
+  for(const w of Object.values(WAYS))for(let i=1;i<w.length;i++){const a=w[i-1],b=w[i];roadStrip(g,a,b,7,.03+i*.0007,'#3a3a40');
+    const l=Math.hypot(b[0]-a[0],b[1]-a[1]);cone(g,b[0],.02,b[1],7,0,0,'#3a3a40',12);
+    for(let s=4;s<l-4;s+=9){const P=t=>[lerp(a[0],b[0],t/l),lerp(a[1],b[1],t/l)];roadStrip(g,P(s),P(s+4),.18,.06,'#e8b830',.3)}
+    for(let s=20;s<l;s+=46){const nx=-(b[1]-a[1])/l,nz=(b[0]-a[0])/l,x=lerp(a[0],b[0],s/l)+nx*10,z=lerp(a[1],b[1],s/l)+nz*10;if(inCity(x,z,-6))continue;
+      box(x,0,z,.22,6,.22,'#2a2a32');box(x,6,z,.9,.3,.9,'#e8b830',1);LAMPS.push([x,z]);solid(x,z,.5,.5)}}
+  for(const w of [WAYS.west,WAYS.north])for(let i=1;i<w.length;i++){const a=w[i-1],b=w[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l,nz=(b[0]-a[0])/l;
+    for(let s=8;s<l;s+=21)for(const side of [-15,15]){const x=lerp(a[0],b[0],s/l)+nx*side,z=lerp(a[1],b[1],s/l)+nz*side;if(inCity(x,z,-8)||x<-806||z>706)continue;
+      box(x,0,z,.6,3,.6,'#6b4a3a');box(x,2.8,z,3,1.8,3,'#2f7a46');box(x,4.4,z,1.8,1.5,1.8,'#3a9456')}}
+  // mountains on both sides of the long road south, and two rivers across it
+  for(let z=-590;z>-1660;z-=38){const rx=roadX(WAYS.south,z);if(RIVERS.some(r=>Math.abs(z-r)<42))continue;
+    for(const s of [-1,1])for(const [off,hh] of [[48,22],[105,52]]){const x=rx+s*(off+rand()*22),h=hh*(.7+rand()*.8),r=h*.85+10,zz=z+rand()*24-12;
+      if(Math.abs(x-roadX(WAYS.south,zz))<r+9)continue;const c=rand()<.5?'#8a6a52':'#7a5e4a';cone(g,x,0,zz,r,r*.34,h*.66,c,8);
+      cone(g,x,h*.66,zz,r*.34,0,h*.34,h>40?'#eef2f6':c,8)}}
+  for(const r of RIVERS){const x=roadX(WAYS.south,r);flat(-460,r-17,460,r+17,-.04,'#2a86c8',.25);for(const s of [-18.5,18.5])flat(-460,r+s-1.6,460,r+s+1.6,-.02,'#d8c48a');
+    for(let k=0;k<90;k++){const px=-450+rand()*900,pz=r-13+rand()*26;if(Math.abs(px-x)>16)flat(px,pz,px+5+rand()*7,pz+.35,-.02,'#8fd0f0',.6)}
+    for(let z=r-19;z<=r+19;z+=2){const cx=roadX(WAYS.south,z);for(const s of [-9.4,9.4]){box(cx+s,0,z,.6,1.3,2.1,'#c8bca8');solid(cx+s,z,.6,2)}}}
+  countryMesh=buffer(g.d);
+  // Dubai
+  const d=builder();
+  d.flat(-460,-2060,460,-1690,-.06,'#d8bc84');d.flat(-700,-2500,700,-2060,-.05,'#1f8fc0',.3);
+  d.flat(-165,-2030,165,-1692,.02,'#c8c0b0');d.flat(-9,-2000,9,-1695,.04,'#33333a');for(let z=-1996;z<-1700;z+=9)d.flat(-.18,z,.18,z+4,.06,'#f0f0f0',.3);
+  for(const [x,z] of DUBAI.palms){cone(d,x,0,z,.35,.22,6,'#9a7448',7);for(let i=0;i<7;i++){const a=i*.9,ex=x+Math.cos(a)*2.8,ez=z+Math.sin(a)*2.8;d.quad([x,6,z],[x+Math.cos(a+.45),6.5,z+Math.sin(a+.45)],[ex,5.1,ez],[x+Math.cos(a-.45),6.5,z+Math.sin(a-.45)],hex('#2f8a40'))}}
+  // the tallest tower: a tapering spire in steps
+  let y=0,r=17;for(let i=0;i<11;i++){const h=20-i*.8;cone(d,0,y,-1975,r,r*.93,h,i%2?'#9ab8d0':'#b8d0e4',12,.4);cone(d,0,y+h,-1975,r*.93,r*.84,.8,'#e8f4ff',12,.5);y+=h+.8;r*=.84}
+  cone(d,0,y,-1975,1,0,34,'#e8f0f8',8,.5);
+  // a sail-shaped hotel by the sea
+  for(let i=0;i<22;i++){const t=i/22,w=24*Math.sin(3.14*(1-t)*.5+.08);d.box(110+w/2,i*4,-1985,w,4,13,i%3?'#e8eef8':'#8ab0d8',i%3?0:.4)}d.box(110,0,-1985,1.4,104,1.4,'#f4f4f4',.3);
+  // the fountain
+  cone(d,0,0,-1845,8,8,.9,'#e8e0d0',20);cone(d,0,.6,-1845,7.4,0,0,'#40b0e0',20,.5);cone(d,0,0,-1845,1,.5,3,'#e8e0d0',10);
+  // the gate of the city
+  for(const s of [-1,1])d.box(s*11,0,-1694,2.4,11,2.4,'#e8d8b0');d.box(0,11,-1694,26,2.6,1.6,'#c01040',.5);
+  dubaiMesh=buffer(d.d);
+  // the mosque: white marble
+  const m=builder(),W1='#f4f3ee',W2='#e6e4dc',gold='#e8b830';let s2=9;const vein=()=>(s2=(s2*16807)%2147483647)/2147483647;
+  m.flat(522,-50,662,50,.03,W2);for(let x=522;x<662;x+=5)m.flat(x,-50,x+.08,50,.045,'#c8c6c0');for(let z=-50;z<50;z+=5)m.flat(522,z,662,z+.08,.045,'#c8c6c0');
+  m.flat(560.8,-29.6,619.2,9.6,.06,'#1f6a4a');for(let x=564;x<618;x+=4.4){m.flat(x,-28,x+.22,8,.07,'#e8d8a0');for(let z=-26;z<8;z+=2.4)m.flat(x+1.2,z,x+3.2,z+.14,.07,'#2f8a62')}
+  for(const [x0,z0,x1,z1] of MOSQUE_WALLS.slice(0,5)){m.box((x0+x1)/2,0,(z0+z1)/2,x1-x0,9,z1-z0,W1,.28);m.box((x0+x1)/2,9,(z0+z1)/2,x1-x0+.5,.5,z1-z0+.5,gold,.36);
+    for(let k=0;k<(x1-x0+z1-z0)/4;k++){const px=x0+vein()*(x1-x0),pz=z0+vein()*(z1-z0);m.box(px,1+vein()*6,pz,x1-x0>z1-z0?1.6:.86,.05,x1-x0>z1-z0?.86:1.6,'#cfccc4')}}
+  for(const [x0,x1] of [[579.6,581],[599,600.4]])m.box((x0+x1)/2,0,10,x1-x0,7,1.2,gold,.3);m.box(590,6.6,10,21,2.4,1,W1);m.box(590,7,10.55,14,1.4,.1,'#1f6a4a',.5);
+  // arches around the outside
+  const arch=(x,z,ax)=>{const w=(a,y,h,dep,col,e)=>m.box(x+(ax?0:a),y,z+(ax?a:0),ax?dep:.22,h,ax?.22:dep,col,e);
+    for(const a of [-1.5,1.5])w(a,0,5,.5,'#e8b830',.36);for(let i=0;i<=10;i++){const t=i/10*3.1416;w(-Math.cos(t)*1.5,5+Math.sin(t)*1.5,.35,.5,'#e8b830',.36)}
+    for(let a=-1.2;a<=1.21;a+=.3)w(a,.4,4.6+Math.sqrt(Math.max(0,1.44-a*a)),.2,'#1f6a8a',.32)};
+  for(const z of [-23,-16,-4,3])for(const x of [559.9,620.1])arch(x,z,true);
+  for(let x=567;x<616;x+=9.5)arch(x,-30.5,false);arch(568,10.5,false);arch(612,10.5,false);
+  m.box(561,0,-10,.5,6,6,'#1f6a4a',.3);m.box(561.3,0,-10,.3,5,4,gold,.36);m.box(563,0,-4,2.4,1.6,1.4,'#8a5a34'); // mihrab and minbar
+  for(const [x,z] of [[556,14],[624,14]]){cone(m,x,0,z,2,1.6,22,W1,14);cone(m,x,22,z,2.8,2.8,.6,gold,14,.36);cone(m,x,22.6,z,1.3,1.3,6,W1,12);cone(m,x,28.6,z,1.9,1.9,.4,gold,12,.36);dome(m,x,29,z,1.5,W1,2.6);crescent(m,x,31.4,z)}
+  // where you wash before prayer
+  m.box(542,0,36.6,20,2,.7,W1);for(let x=534;x<=550;x+=4){m.box(x,1.1,36,.16,.16,.5,'#c0c8d0',.3);m.box(x,.04,35.4,1.6,.1,1.2,'#9ac8e0',.3);m.box(x,0,34.4,.55,.42,.55,W2)}
+  for(const x of [531.5,552.5])for(const z of [30,37]){m.box(x,0,z,.4,4,.4,W1);}m.box(542,4,33.5,22,.4,8,'#1f6a4a');
+  mosqueMesh=buffer(m.d);
+  const roof=builder();roof.box(590,9.5,-10,60.8,.7,40.8,W1);dome(roof,590,10.2,-10,15,W1,13);for(const x of [568,612])for(const z of [-22,2])dome(roof,x,10.2,z,5,W1,4.4);crescent(roof,590,23,-10);
+  mosqueRoof=buffer(roof.d);
+}
+function countryPass(f){
+  if(!countryMesh)countryBuild();
+  put(countryMesh,I);
+  if(f.z<-1250){put(dubaiMesh,I);for(const t of DUBAI.towers){const m=KIT.m[t.name],k=t.s*1.7/(m.b[1]-m.b[0]);t.m||=chain(T(t.x,0,t.z),RY(t.yaw),S(k,k*t.tall,k));put(kitMesh[t.name],t.m)}}
+  if(f.x>260){put(mosqueMesh,I);if(!(f.x>556&&f.x<624&&f.z>-32&&f.z<14))put(mosqueRoof,I)}
+}
+// ---- day and night, the sun, the moon, moving clouds, lights ----
+const DAY=1200; // sunrise 2 minutes, day 8, sunset 2, night 8
+function clockHour(t){t=((t%DAY)+DAY)%DAY;return t<120?5+t/60:t<600?7+(t-120)/48:t<720?17+(t-600)/60:(19+(t-720)/48)%24}
+function soft(x,y,z,rx,ry,r,u,col,al){const p=(a,k)=>[x+rx*r*Math.cos(a)*k,y+ry*u*Math.sin(a)*k,z];
+  for(let i=0;i<10;i++){const a=i*.6283,b=a+.6283,P=(t)=>[x+rx[0]*Math.cos(t)*r+ry[0]*Math.sin(t)*u,y+rx[1]*Math.cos(t)*r+ry[1]*Math.sin(t)*u,z+rx[2]*Math.cos(t)*r+ry[2]*Math.sin(t)*u];
+    V(x,y,z,col,al);V(...P(a),col,0);V(...P(b),col,0)}}
+function skyPass(eye){
+  const h=prof.time==='day'?12:prof.time==='night'?0:prof.time==='sunset'?18.3:hourNow(),night=h<5.6||h>18.9;
+  const len=Math.hypot(vp[0],vp[4],vp[8])||1,ul=Math.hypot(vp[1],vp[5],vp[9])||1,right=[vp[0]/len,vp[4]/len,vp[8]/len],up=[vp[1]/ul,vp[5]/ul,vp[9]/ul];
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);gl.uniform1f(U.fog,0);
+  const orb=(a,col,r)=>{const d=[-Math.cos(a)*.93,Math.sin(a)*.5+.04,.36],x=eye[0]+d[0]*420,y=d[1]*420,z=eye[2]+d[2]*420;
+    soft(x,y,z,right,up,r*3,r*3,col,.45);for(let i=0;i<3;i++)soft(x,y,z,right,up,r*1.5,r*1.5,col,.95)};
+  if(!night)orb(clamp((h-5.4)/13.6,0,1)*3.1416,h<7||h>17?[1,.55,.25]:[1,.95,.75],11);
+  else{orb(clamp(((h-19+24)%24)/10,0.05,.95)*3.1416,[.88,.9,1],7);
+    let s=3;const R2=()=>(s=(s*16807)%2147483647)/2147483647;for(let i=0;i<90;i++){const a=R2()*6.283,e=.1+R2()*.9,x=eye[0]+Math.cos(a)*Math.cos(e)*430,y=Math.sin(e)*430,z=eye[2]+Math.sin(a)*Math.cos(e)*430;soft(x,y,z,right,up,1.3,1.3,[1,1,1],.9)}}
+  const t=Date.now()/1000,tone=night?[.3,.32,.46]:h<7||h>17?[1,.72,.62]:[1,1,1];
+  let s=17;const R1=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let i=0;i<26;i++){const wrap=v=>((v%900)+900)%900-450,x=eye[0]+wrap(R1()*900+t*3.5-eye[0]),z=eye[2]+wrap(R1()*900+t*1.1-eye[2]),y=75+R1()*55,far=Math.hypot(x-eye[0],z-eye[2]),al=clamp((440-far)/160,0,1)*.6;
+    if(al<=0)continue;for(let k=0;k<5;k++)soft(x+(k-2)*11+R1()*6,y+(k%2)*4+R1()*3,z+R1()*10,right,up,15+R1()*9,8+R1()*4,tone,al)}
+  flush();gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.flat_,0);gl.uniform1f(U.fog,1);
+}
+const darkness=()=>skyState().lit;
+function lightsPass(f,list){
+  const k=darkness();if(k<.3)return;
+  const warm=[1,.8,.45];
+  if(f.x>-EDGE-20&&inCity(f.x,f.z,-20))for(let i=Math.max(0,blockOf(f.x)-1);i<=Math.min(N-1,blockOf(f.x)+1);i++)for(let j=Math.max(0,blockOf(f.z)-1);j<=Math.min(N-1,blockOf(f.z)+1);j++){const B=city[i][j];
+    for(const u of [.25,.75])for(const z of [B.z0-.6,B.z1+.6]){const x=lerp(B.x0,B.x1,u);if(Math.hypot(x-f.x,z-f.z)<75)glowDisc(x,z,.32,5,5,0,warm,.4*k)}}
+  for(const [x,z] of LAMPS)if(Math.hypot(x-f.x,z-f.z)<90)glowDisc(x,z,.12,6,6,0,warm,.4*k);
+  for(const c of list)if(Math.hypot(c.x-f.x,c.z-f.z)<70&&(c.road!==undefined||c===G.me&&!G.foot||c.remote)){const y=floorAt(c.x,c.z)+.14;
+    glowDisc(c.x+Math.sin(c.h)*7,c.z+Math.cos(c.h)*7,y,2.6,5.5,c.h,[1,.96,.8],.32*k);
+    for(const q of [-.55,.55])hbox(chain(T(c.x,floorAt(c.x,c.z)+.62,c.z),RY(c.h),T(q,0,c.look.car==='bike'?.9:2.15)),.22,.12,.1,'#fff4c8',1)}
+}
+// ---- traffic lights ----
+function lightState(vertical){const t=(Date.now()/1000)%20,v=t<8?'go':t<10?'wait':'stop',h=t<10?'stop':t<18?'go':'wait';return vertical?v:h}
+const CROSS=ROADS.slice(1,-1);
+function redAhead(t){if(lightState(t.vertical)==='go'||!CROSS.includes(t.road))return false;
+  for(const r of CROSS){const d=(r-t.at)*t.dir;if(d>RW+1.5&&d<RW+9)return true}return false}
+function trafficLights(f){
+  if(!inCity(f.x,f.z,-30))return;
+  const col=s=>s==='go'?'#20e060':s==='wait'?'#ffc020':'#ff2030';
+  for(const x of CROSS)if(Math.abs(x-f.x)<95)for(const z of CROSS)if(Math.abs(z-f.z)<95)for(const [sx,sz,vert] of [[1,-1,true],[-1,1,true],[1,1,false],[-1,-1,false]]){
+    const px=x+sx*(RW+.6),pz=z+sz*(RW+.6),s=lightState(vert),m=chain(T(px,0,pz),RY(vert?0:1.5708));
+    hbox(chain(m,T(0,2.3,0)),.16,4.6,.16,'#2a2a32');hbox(chain(m,T(0,4.9,0)),.45,1.3,.45,'#15161c');
+    ['stop','wait','go'].forEach((q,i)=>hbox(chain(m,T(0,5.3-i*.4,0)),.5,.28,.5,s===q?col(q):'#33343c',s===q?1:0))}
+}
+function ranRed(){ // crossing on red is fined, if a patrol sees it
+  const me=G.me;if(G.foot){G.inCross=null;return}
+  const x=nearestRoad(me.x),z=nearestRoad(me.z),key=Math.abs(me.x-x)<RW&&Math.abs(me.z-z)<RW&&CROSS.includes(x)&&CROSS.includes(z)?x+','+z:null;
+  if(key&&key!==G.inCross&&Math.hypot(me.vx,me.vz)>6&&lightState(Math.abs(me.vz)>Math.abs(me.vx))==='stop'&&witnessed()){const fee=Math.min(prof.coins,50);prof.coins-=fee;record(-fee,'مخالفة مرور');keep();say('🚦 قطعت الإشارة! غرامة $'+fee,2);play('flash',.6)}
+  G.inCross=key}
+// ---- jumping out of a moving car ----
+function jumpOut(c,side){
+  const m=G.man,v=Math.hypot(c.vx,c.vz),lx=Math.cos(c.h)*side,lz=-Math.sin(c.h)*side;
+  m.x=c.x+lx*2.4;m.z=c.z+lz*2.4;m.h=c.h;m.y=.7;m.vy=2.6;collide(m,.45);G.foot=true;G.yaw=c.h;G.cam=null;release();quiet();
+  if(v>4){G.roll={t:1.1,vx:c.vx*.7+lx*3,vz:c.vz*.7+lz*3,spin:0};m.roll=.01;G.coast=1.6;play('screech',.4);if(v>16)hurtPlayer(Math.min(25,(v-16)*1.2))}
+  else play('shift',.8,.6)}
+function rollStep(dt){
+  const r=G.roll,m=G.man;if(!r)return;r.t-=dt;r.spin+=dt*11*Math.max(.25,r.t);m.roll=r.spin;m.x+=r.vx*dt;m.z+=r.vz*dt;r.vx*=1-dt*2.2;r.vz*=1-dt*2.2;collide(m,.45);
+  if(r.t<=0){G.roll=null;m.roll=0}}
+// ---- riding in your friend's car ----
+const canRide=()=>G.other&&!G.other.away&&G.other.man===null&&G.other.look.car!=='bike'&&!G.ride&&Math.hypot(G.other.x-G.man.x,G.other.z-G.man.z)<5.5;
+function rideStep(){
+  const c=G.other,m=G.man;if(!c||c.away||c.man){const last=c||G.me;G.ride=false;m.x=last.x+Math.cos(last.h||0)*2.6;m.z=last.z-Math.sin(last.h||0)*2.6;collide(m,.45);say('نزلت من العربية',1.4);return}
+  m.x=c.x;m.z=c.z;m.h=c.h;m.y=0}
+function rideCamera(dt){
+  const c=G.other;if(!G.cam)G.cam={a:c.h};G.cam.a+=angle(c.h-G.cam.a)*Math.min(1,dt*4);const s=Math.sin(G.cam.a),k=Math.cos(G.cam.a);let d=11;
+  for(let i=0;i<6;i++){const p={x:c.x-s*d,z:c.z-k*d,vx:0,vz:0,h:0,drift:1},px=p.x,pz=p.z;collide(p,.3);if(Math.hypot(p.x-px,p.z-pz)<.05)break;d*=.82}
+  view([c.x-s*d,floorAt(c.x,c.z)+4.6,c.z-k*d],[c.x+s*4,floorAt(c.x,c.z)+.8,c.z+k*4],1.05);scene(G.cam.a,false);drawHud(Math.hypot(c.vx,c.vz))}
+// ---- race invitations ----
+function invite(mode){
+  if(mode==='free'||!link||!G?.other){go(mode);return}
+  net({k:'invite',mode});say('أرسلت دعوة لصاحبك… مستني يوافق',3)}
+function invited(mode){
+  play('coin',.9);
+  sheet('🏁 '+(friend||'صاحبك')+' داعيك لسباق',[['✅ أنضم للسباق','gold',()=>{net({k:'accept',mode});begin(mode)}],['لا، ما هسي','',()=>net({k:'decline'})]])}
+// ---- the mosque: adhan, iqama, washing and prayer ----
+const SALAH=[['الفجر',5.0,2],['الظهر',12.0,4],['العصر',15.4,4],['المغرب',18.6,3],['العشاء',20.0,4]];
+const clockText=h=>String(h|0).padStart(2,'0')+':'+String(Math.round((h%1)*60)%60).padStart(2,'0');
+const currentSalah=()=>{const h=hourNow();if(h>=6.2&&h<SALAH[1][1])return['الضحى',6.2,2];let s=SALAH[4];for(const q of SALAH)if(h>=q[1])s=q;return s};
+const nextSalah=()=>{const h=hourNow();return SALAH.find(q=>q[1]>h)||SALAH[0]};
+const ADHAN_URLS=['https://github.com/AalianKhan/adhans/blob/master/adhan.mp3?raw=true','https://www.islamcan.com/audio/adhan/azan1.mp3'];
+const FAJR_URLS=['https://github.com/AalianKhan/adhans/blob/master/adhan_fajr.mp3?raw=true'];
+const adhan={el:new Audio(),list:[],resume:false};
+adhan.el.onerror=()=>{const u=adhan.list.shift();if(u){adhan.el.src=u;adhan.el.play().catch(()=>{})}};
+adhan.el.onended=()=>{if(adhan.resume){adhan.resume=false;media.el.play().catch(()=>{})}};
+function playAdhan(fajr,vol){adhan.list=[...(fajr?FAJR_URLS:[]),...ADHAN_URLS];adhan.resume=!!media.kind&&!media.el.paused;media.el.pause();hum('music',0);
+  adhan.el.src=adhan.list.shift();adhan.el.volume=vol;adhan.el.play().catch(()=>{})}
+function stopAdhan(){adhan.list=[];adhan.el.pause();adhan.resume=false}
+const nearMosque=r=>{const f=focus();return Math.hypot(f.x-590,f.z)<r};
+function banner(title,lines,seconds){G.banner={title,lines,t:seconds}}
+function adhanStep(dt){
+  const h=hourNow(),last=G.lastHour??h;G.lastHour=h;
+  for(const [name,at] of SALAH)if(last<at&&h>=at&&h-last<1){
+    const fajr=name==='الفجر';if(!nearMosque(320))say('🕌 أذان '+name+' — '+clockText(at),3);G.iqama={name,t:75};
+    if(nearMosque(320)){playAdhan(fajr,nearMosque(120)?1:.5);
+      banner('🕌 أذان '+name,['الله أكبر الله أكبر، الله أكبر الله أكبر','أشهد أن لا إله إلا الله (مرتين)','أشهد أن محمداً رسول الله (مرتين)','حي على الصلاة (مرتين)','حي على الفلاح (مرتين)',...(fajr?['الصلاة خير من النوم (مرتين)']:[]),'الله أكبر الله أكبر، لا إله إلا الله'],40)}}
+  if(G.iqama&&(G.iqama.t-=dt)<=0){const n=G.iqama.name;G.iqama=null;say('🕌 إقامة صلاة '+n,3);
+    if(nearMosque(120)){stopAdhan();beep([392,523]);banner('🕌 إقامة صلاة '+n,['الله أكبر الله أكبر','أشهد أن لا إله إلا الله، أشهد أن محمداً رسول الله','حي على الصلاة، حي على الفلاح','قد قامت الصلاة، قد قامت الصلاة','الله أكبر الله أكبر، لا إله إلا الله'],14)}}
+  if(G.banner&&((G.banner.t-=dt)<=0||!nearMosque(340)))G.banner=null}
+const WUDU=[['w_hands','النية، وقول: بسم الله'],['w_hands','اغسل الكفين — ٣ مرات'],['w_mouth','المضمضة والاستنشاق — ٣ مرات'],['w_face','اغسل الوجه — ٣ مرات'],['w_armR','اليد اليمنى إلى المرفق — ٣ مرات'],['w_armL','اليد اليسرى إلى المرفق — ٣ مرات'],['w_head','امسح الرأس — مرة'],['w_ears','امسح الأذنين — مرة'],['w_footR','الرجل اليمنى إلى الكعبين — ٣ مرات'],['w_footL','الرجل اليسرى إلى الكعبين — ٣ مرات'],['sit','الدعاء: أشهد أن لا إله إلا الله وحده لا شريك له، وأشهد أن محمداً عبده ورسوله']];
+function prayerSteps([name,,n]){
+  const s=[['qiyam','استقبل القبلة وانوِ بقلبك صلاة '+name]];
+  for(let r=1;r<=n;r++){const R_='الركعة '+['الأولى','الثانية','الثالثة','الرابعة'][r-1]+' — ';
+    if(r===1)s.push(['takbir',R_+'تكبيرة الإحرام: الله أكبر'],['qiyam',R_+'القيام: اقرأ الفاتحة وسورة']);
+    else s.push(['qiyam',R_+'الله أكبر، قم واقرأ الفاتحة'+(r===2?' وسورة':'')]);
+    s.push(['ruku',R_+'الله أكبر — الركوع: سبحان ربي العظيم (٣)'],['idle',R_+'سمع الله لمن حمده، ربنا ولك الحمد'],
+      ['sujud',R_+'الله أكبر — السجود: سبحان ربي الأعلى (٣)'],['julus',R_+'الله أكبر — الجلوس: رب اغفر لي'],['sujud',R_+'الله أكبر — السجدة الثانية: سبحان ربي الأعلى (٣)']);
+    if(r===n)s.push(['julus','التشهد الأخير والصلاة الإبراهيمية']);else if(r===2)s.push(['julus','الله أكبر — التشهد الأوسط'])}
+  s.push(['salamR','السلام عليكم ورحمة الله — يمين'],['salamL','السلام عليكم ورحمة الله — شمال']);return s}
+const worshipSpot=()=>{if(!G.foot||G.ride)return null;const m=G.man;
+  if(m.x>531&&m.x<553&&m.z>29&&m.z<36.4)return 'wudu';
+  if(m.x>561&&m.x<619&&m.z>-29.4&&m.z<9.4)return 'pray';return null};
+function worshipPress(){
+  const w=G.worship,m=G.man;
+  if(!w){const spot=worshipSpot();if(!spot)return false;
+    if(spot==='wudu'){const x=534+clamp(Math.round((m.x-534)/4),0,4)*4;m.x=x;m.z=34.4;m.h=0;G.worship={kind:'wudu',i:0,steps:WUDU,title:'الوضوء'}}
+    else{if(!G.wudu){say('توضأ أول — الوضوء في الحوش',2.2);return true}const s=currentSalah();m.h=-1.5708;m.x=clamp(m.x,564,616);G.worship={kind:'pray',i:0,steps:prayerSteps(s),title:'صلاة '+s[0]+' — '+s[2]+' ركعات'}}
+    m.y=0;stopAdhan();G.banner=null;release();play('coin',.3,.7);return true}
+  if(++w.i>=w.steps.length){G.worship=null;if(w.kind==='wudu'){G.wudu=true;say('توضأت ✨ ادخل الجامع للصلاة',2.5)}else say('تقبل الله 🤲',2.5)}
+  return true}
+function worshipCancel(){G.worship=null}
+function worshipModel(){ // you, washing or praying
+  const w=G.worship,m=G.man,pose=w.steps[w.i][0];
+  if(w.kind==='wudu'){sitting('man',chain(T(m.x,0,m.z),RY(m.h)),pose,prof.outfit);
+    const wet=Math.floor(Date.now()/90)%4;for(let i=0;i<5;i++)hbox(T(m.x,1.05-((i*.2+wet*.05)%1)*.9,35.7),.05,.11,.05,'#8fd8ff',.8)}
+  else put(personMesh('man',pose,0,prof.outfit),chain(T(m.x,.07,m.z),RY(m.h)))}
+function worshipCamera(){
+  const m=G.man,pray=G.worship.kind==='pray';
+  view(pray?[m.x+1.4,2.2,m.z+3.6]:[m.x-2.6,2.3,m.z-.6],pray?[m.x-.2,1.6,m.z]:[m.x+.2,1.5,m.z+.5],.95);scene(pray?3.6:.9,false);drawHud(0)}
+function textWrap(line,x,y,max,size){const words=line.split(' ');let row='',n=0;ctx.font='bold '+size+'px sans-serif';
+  for(const w of words){const t=row?row+' '+w:w;if(ctx.measureText(t).width>max&&row){text(row,x,y+n*(size+5),size);row=w;n++}else row=t}
+  text(row,x,y+n*(size+5),size);return n+1}
+function mosqueHud(){
+  const panel=(y,h)=>{ctx.fillStyle='#06140ee0';ctx.fillRect(W*.14,y,W*.72,h)};
+  if(G.worship){const w=G.worship;panel(34,70);text(w.title+'  ('+(w.i+1)+'/'+w.steps.length+')',W/2,52,13,'#ffd86a');textWrap(w.steps[w.i][1],W/2,75,W*.68,14);text('دوس زر الضرب للخطوة الجاية',W/2,H-14,12,'#bfe9ff');return}
+  if(G.banner){const b=G.banner,n=b.lines.length;panel(36,34+n*17);text(b.title,W/2,56,14,'#ffd86a');b.lines.forEach((l,i)=>text(l,W/2,76+i*17,12))}
+  else if(nearMosque(110)){const c=currentSalah(),n=nextSalah();text('🕌 '+c[0]+' '+clockText(c[1])+' • القادم '+n[0]+' '+clockText(n[1]),W/2,56,13,'#ffd86a')}
+  const spot=worshipSpot();if(spot)text(spot==='wudu'?'دوس زر الضرب عشان تتوضأ':G.wudu?'دوس زر الضرب عشان تصلي':'توضأ أول في الحوش',W/2,H*.62,15,'#bfffcf')}
 function ground(x,z){ // height of the country under your feet
+  if(x>-879&&x<-861&&z>-8.1&&z<-2.7){const u=clamp(x+879,0,19.99),i=u|0;return lerp(BRIDGE[i],BRIDGE[i+1],u-i)}
   if(x>-808&&z<700)return 0;
   for(const L of LANDS){const u=(x-L.x+L.half)/L.step,v=(z-L.z+L.half)/L.step;if(u<0||v<0||u>=L.n-1||v>=L.n-1)continue;
     const i=u|0,j=v|0,a=u-i,b=v-j,h=(p,q)=>L.hm[q*L.n+p]/20;
@@ -278,7 +542,7 @@ function landMesh(L){
   for(let t=0,o=0;t<tris;t++){const k=t*9,x=i=>p[k+i*3]/100+L.x,y=i=>p[k+i*3+1]/100,z=i=>p[k+i*3+2]/100+L.z;
     const ax=x(1)-x(0),ay=y(1)-y(0),az=z(1)-z(0),bx=x(2)-x(0),by=y(2)-y(0),bz=z(2)-z(0);
     let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
-    for(let i=0;i<3;i++){d[o++]=x(i);d[o++]=y(i);d[o++]=z(i);d[o++]=nx;d[o++]=ny;d[o++]=nz;d[o++]=c[t*3]/255;d[o++]=c[t*3+1]/255;d[o++]=c[t*3+2]/255;d[o++]=0}}
+    for(let i=0;i<3;i++){d[o++]=x(i);d[o++]=y(i);d[o++]=z(i);d[o++]=nx;d[o++]=ny;d[o++]=nz;d[o++]=c[t*3]/255;d[o++]=c[t*3+1]/255;d[o++]=c[t*3+2]/255;d[o++]=L.id==='town'&&c[t*3+2]>c[t*3]+40&&c[t*3+2]>140&&y(i)>1?.4:0}}
   return buffer(d)}
 let fieldMesh=null;
 const FIELDS=[[-970,-930,47,70],[-975,-945,-78,-60]];
@@ -320,7 +584,8 @@ const outfitOf=shirt=>Math.max(0,OUTFITS.findIndex(o=>o[0]===shirt));
 function hero(p,weapon,outfit,id='man',you){ // every person is drawn here, at the same size
   let [move,frame]=cycle(p);const arm=weapon&&weapon.ammo?'gun':p.swing>0?'swing':'';let anim=move+arm;
   const hold=you&&G.holding;if(hold&&move==='idle'){anim=hold.t<.32?'pocket':'phone';frame=0}
-  const down=p.down>0,model=chain(T(p.x,floorAt(p.x,p.z)+(p.y||0),p.z),RY(p.h),down?chain(T(0,.25,0),RX(-1.5708)):I);
+  if(p.roll){anim='julus';frame=0}
+  const down=p.down>0,model=chain(T(p.x,floorAt(p.x,p.z)+(p.y||0),p.z),RY(p.h),down?chain(T(0,.25,0),RX(-1.5708)):p.roll?chain(T(0,.55,0),RX(p.roll),T(0,-.55,0)):I);
   put(personMesh(id,anim,frame,outfit),model);
   if(p.kind==='cop')hbox(chain(model,T(0,1.8,0)),.26,.08,.28,'#14265a');
   if(you&&prof.ears){const c=prof.ears==='bt'?'#f4f4f4':'#e8e8e8';for(const x of [-.085,.085]){hbox(chain(model,T(x,1.65,.01)),.035,.05,.04,c);
@@ -341,9 +606,10 @@ function villagers(){
   const stand=(who,L,x,z,h)=>newMan(at_(L,x,z).x,at_(L,x,z).z,h,{who,moving:0});
   return[walk('elf',1,[-70,-6],[-40,-3.5],[-12,0],[12,1]),walk('exp',1,[72,4],[45,1],[10,-1],[-20,-3]),walk('exp',0,[-54,10],[-12,10]),walk('elf',0,[12,-10],[52,-10]),
     ...FIELDS.flatMap(([x0,x1,z0,z1],n)=>[0,1,2].map(i=>{const x=x0+5+i*11,z=z0+2.6*(1+i*2)+1.3;return newMan(x,z,i%2?-1.5708:1.5708,{who:['man_lo','exp_lo','elf'][(i+n)%3],fit:(i+n)%5,farm:[x0+2,x1-2],moving:0,walk:i*1.3+n})})),
-    stand('elf',1,6,7,3.14),stand('exp',1,-19,6.5,3.14),stand('exp',1,-47,-7,.2),stand('elf',1,-8,-10,0),stand('exp',1,-55,27,2.4),stand('elf',1,-30,44,1.2),stand('exp',1,62,-6,-.3),stand('elf',0,-30,-26,.7)]}
+    stand('elf',1,6,7,3.14),stand('exp',1,-19,6.5,3.14),stand('exp',1,-47,-7,.2),stand('elf',1,-8,-10,0),stand('exp',1,-55,27,2.4),stand('elf',1,-30,44,1.2),stand('exp',1,62,-6,-.3),stand('elf',0,-30,-26,.7),
+    ...[0,1,2,3,4,5,6,7,8,9].map(i=>{const x=(i%2?1:-1)*(19+i%3*3),way=[{x,z:-1710-i*9},{x,z:-1930+i*7}];return newMan(x,way[0].z-i*12,0,{who:i%3?'man_lo':'exp_lo',fit:i%5,way,i:1,dir:1,speed:rnd(1.2,1.8),moving:1,walk:i})})]}
 function villagersStep(dt){
-  const f=focus();if(f.x>-500&&f.z<500)return;
+  const f=focus();if(inCity(f.x,f.z,-20))return;
   for(const p of G.folk){
     if(Math.hypot(p.x-f.x,p.z-f.z)>110)continue;
     const c=G.me,d=Math.hypot(p.x-c.x,p.z-c.z);if(!G.foot&&d<2.4&&d>.01){p.x+=(p.x-c.x)/d*(2.4-d);p.z+=(p.z-c.z)/d*(2.4-d)}
@@ -353,7 +619,7 @@ function villagersStep(dt){
       p.wait=(p.wait||0)+dt;if(Math.hypot(t.x-p.x,t.z-p.z)<1.2||p.wait>60){p.wait=0;if(p.i+p.dir<0||p.i+p.dir>=p.way.length)p.dir*=-1;p.i+=p.dir}}
     else if(G.foot&&Math.hypot(p.x-f.x,p.z-f.z)<4)p.h+=angle(Math.atan2(f.x-p.x,f.z-p.z)-p.h)*Math.min(1,dt*4)}}
 function villagersPass(f){
-  if(f.x>-480&&f.z<500)return;
+  if(inCity(f.x,f.z,0))return;
   for(const p of G.folk)if(Math.hypot(p.x-f.x,p.z-f.z)<90){const [anim,frame]=p.farm?['farm',Math.floor(p.walk)%8]:cycle(p),s=PEOPLE[p.who].h,model=chain(T(p.x,ground(p.x,p.z)+(p.farm?.1:0),p.z),RY(p.h),S(s,s,s));
     put(personMesh(p.who,anim,frame,p.fit||0),model);
     if(p.farm){const h=WORLD.hands.farm[frame],dy=.08-h[1],dz=.42,l=Math.hypot(dy,dz),tilt=Math.atan2(-dz,-dy);
@@ -368,20 +634,18 @@ function buildWorld(){
   for(const r of ROADS)for(let i=0;i<N;i++){const a=ROADS[i]+RW,b=ROADS[i+1]-RW;
     for(let p=a+5;p<b-4;p+=10){flat(r-.18,p,r+.18,p+4,.02,yellow,.2);flat(p,r-.18,p+4,r+.18,.02,yellow,.2)}
     for(let k=-RW+2;k<RW-1;k+=3.2){flat(r+k,a+.3,r+k+1.5,a+3,.025,white,.15);flat(a+.3,r+k,a+3,r+k+1.5,.025,white,.15)}}
-  box(0,0,-EDGE-.5,EDGE*2+2,2.2,1,walk);for(const s of [-1,1])box(s*(EDGE+8.5)/2,0,EDGE+.5,EDGE-6.5,2.2,1,walk); // the north gate
-  box(EDGE+.5,0,0,1,2.2,EDGE*2+2,walk);for(const s of [-1,1])box(-EDGE-.5,0,s*(EDGE+8.5)/2,1,2.2,EDGE-6.5,walk); // the west gate
-  flat(-812,-40,-EDGE-60,40,-.12,'#5a6a52');flat(-40,EDGE+60,40,718,-.12,'#5a6a52');
-  for(let x=-808;x<-EDGE;x+=22)for(const z of [-11,11])tree_.push([x,z]);for(let z=EDGE+22;z<710;z+=22)for(const x of [-11,11])tree_.push([x,z]);
-  flat(-814,-7,-EDGE,7,.02,'#3a3a40');for(let x=-810;x<-EDGE-4;x+=9)flat(x,-.18,x+4,.18,.04,yellow,.2);
-  flat(-6,EDGE,6,720,.02,'#3a3a40');for(let z=EDGE+3;z<716;z+=9)flat(-.18,z,.18,z+4,.04,yellow,.2);
+  for(const s of [-1,1])box(s*(EDGE+8.5)/2,0,-EDGE-.5,EDGE-6.5,2.2,1,walk); // the south gate
+  for(const s of [-1,1])box(s*(EDGE+8.5)/2,0,EDGE+.5,EDGE-6.5,2.2,1,walk); // the north gate
+  for(const s of [-1,1])box(EDGE+.5,0,s*(EDGE+8.5)/2,1,2.2,EDGE-6.5,walk); // the east gate
+  for(const s of [-1,1])box(-EDGE-.5,0,s*(EDGE+8.5)/2,1,2.2,EDGE-6.5,walk); // the west gate
+  flat(-812,-70,-EDGE-60,90,-.12,'#5a6a52');flat(-90,EDGE+60,110,718,-.12,'#5a6a52');
   let seed=11;const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const tree=(x,z)=>{box(x,0,z,.6,3,.6,'#6b4a3a');box(x,2.8,z,3,1.8,3,'#2f7a46');box(x,4.4,z,1.8,1.5,1.8,'#3a9456')};
-  for(const [x,z] of tree_)tree(x,z);
-  for(const col of city)for(const B of col){
+    for(const col of city)for(const B of col){
     box(B.x,0,B.z,B.x1-B.x0,.25,B.z1-B.z0,walk);
-    for(const u of [.25,.75]){const x=lerp(B.x0,B.x1,u);for(const [z,dz] of [[B.z0+.7,0],[B.z1-.7,0]]){box(x,0,z,.22,6.5,.22,dark);box(x,6.5,z,.9,.3,.9,yellow,1)}}
+    for(const u of [.25,.75]){const x=lerp(B.x0,B.x1,u);for(const [z,dz] of [[B.z0+.7,0],[B.z1-.7,0]]){box(x,0,z,.22,6.5,.22,dark);B.boxes.push([x-.2,z-.2,x+.2,z+.2]);box(x,6.5,z,.9,.3,.9,yellow,1)}}
     if(B.kind==='park'){flat(B.x0+4,B.z0+4,B.x1-4,B.z1-4,.27,grass);
-      for(let k=0;k<10;k++){const a=rand()*6.28,r=14+rand()*10;tree(B.x+Math.cos(a)*r,B.z+Math.sin(a)*r)}}
+      for(let k=0;k<10;k++){const a=rand()*6.28,r=14+rand()*10;tree(B.x+Math.cos(a)*r,B.z+Math.sin(a)*r);B.boxes.push([B.x+Math.cos(a)*r-.4,B.z+Math.sin(a)*r-.4,B.x+Math.cos(a)*r+.4,B.z+Math.sin(a)*r+.4])}}
     else if(B.kind==='homes'){tree(B.x0+22,B.z0+1.8);tree(B.x1-22,B.z1-1.8)}
   }
   world=buffer(g.d);
@@ -621,10 +885,11 @@ function traffic(near){const list=[];
 function trafficStep(t,dt,placing){
   const lane=t.road+(t.vertical?-t.dir:t.dir)*5; // keeps to the right
   const h=t.vertical?(t.dir>0?0:3.1416):(t.dir>0?1.5708:-1.5708);
-  const ahead=!placing&&G.cars.some(c=>{const dx=c.x-t.x,dz=c.z-t.z,f=dx*Math.sin(h)+dz*Math.cos(h),s=Math.abs(dx*Math.cos(h)-dz*Math.sin(h));return f>0&&f<11&&s<3});
+  const ahead=!placing&&(redAhead(t)||[...G.cars,...(G.man&&G.foot?[G.man]:[])].some(c=>{const dx=c.x-t.x,dz=c.z-t.z,f=dx*Math.sin(h)+dz*Math.cos(h),s=Math.abs(dx*Math.cos(h)-dz*Math.sin(h));return f>0&&f<11&&s<3}));
   t.v=lerp(t.v||0,ahead||t.wait>0?0:t.speed,Math.min(1,dt*(ahead?5:1.5)));t.wait-=dt;
   t.at+=t.dir*t.v*dt;if(Math.abs(t.at)>470){t.dir*=-1;t.at=clamp(t.at,-470,470)}
-  t.x=t.vertical?lane:t.at;t.z=t.vertical?t.at:lane;t.h=placing?h:t.h+angle(h-t.h)*Math.min(1,dt*8);t.wheel+=t.v*dt*2.4;
+  const soft_=Math.max(0,1-dt*1.4);t.kx=(t.kx||0)*soft_;t.kz=(t.kz||0)*soft_;
+  t.x=(t.vertical?lane:t.at)+t.kx;t.z=(t.vertical?t.at:lane)+t.kz;t.h=placing?h:t.h+angle(h-t.h)*Math.min(1,dt*8);t.wheel+=t.v*dt*2.4;
 }
 function begin(mode,opts={}){
   ac();quiet();release();
@@ -764,7 +1029,7 @@ function update(dt){
   const me=G.me,race=!!ROUTES[G.mode];
   for(const c of G.cars){
     if(c.remote){c.x+=c.vx*dt;c.z+=c.vz*dt;if(c.to){c.age+=dt;c.x=lerp(c.x,c.to.x+c.vx*c.age,Math.min(1,dt*5));c.z=lerp(c.z,c.to.z+c.vz*c.age,Math.min(1,dt*5));c.h+=angle(c.to.h-c.h)*Math.min(1,dt*9)}}
-    else if(c===me&&G.foot){const vf=c.vx*Math.sin(c.h)+c.vz*Math.cos(c.h);drive(c,dt,0,false,vf>1,false,false)}
+    else if(c===me&&G.foot){const vf=c.vx*Math.sin(c.h)+c.vz*Math.cos(c.h);drive(c,dt,0,false,vf>1&&!(G.coast>0),false,false)}
     else if(c===me){const steer=steering();
       if(!wheelTouch&&wheelTurn)wheelTurn=Math.abs(wheelTurn)<.05?0:wheelTurn*(1-Math.min(1,dt*9));
       if(G.over)drive(c,dt,0,false,Math.hypot(c.vx,c.vz)>1&&c.vx*Math.sin(c.h)+c.vz*Math.cos(c.h)>0,false,false);
@@ -780,7 +1045,7 @@ function update(dt){
   for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
     if(d<2.8&&d>.01){const nx=dx/d,nz=dz/d,push=(2.8-d)/2,rel=((a.vx||0)-(b.vx||0))*nx+((a.vz||0)-(b.vz||0))*nz;
       for(const [c,s] of [[a,-1],[b,1]])if(!c.remote&&!('road' in c)){c.x+=nx*push*s*2;c.z+=nz*push*s*2;if(rel>0){c.vx+=nx*rel*.6*s;c.vz+=nz*rel*.6*s}}
-      for(const c of [a,b])if('road' in c&&(a===me||b===me))c.wait=2;
+      for(const c of [a,b])if('road' in c&&(a===me||b===me)){c.wait=2;if(rel>3){const k=c===a?-1:1;c.kx=clamp((c.kx||0)+nx*k*rel*.09,-3.5,3.5);c.kz=clamp((c.kz||0)+nz*k*rel*.09,-3.5,3.5)}}
       if(rel>7&&(a===me||b===me)&&me.hitCool<=0){me.hitCool=.5;play('crash',.7);G.shake=.25;G.combo=1;G.drifted=0}}}
   for(const b of G.boxes){if(b.t>0){b.t-=dt;continue}
     for(const c of G.cars)if(Math.hypot(c.x-b.x,c.z-b.z)<2.4){b.t=4;if(!c.item&&!c.remote){c.item=pick(['rocket','shield','oil','rocket']);if(c===me)play('coin',.7,.8)}break}}
@@ -812,7 +1077,7 @@ function update(dt){
   if(race){const lap=clamp(Math.floor(me.total/G.path.length)+1,1,ROUTES[G.mode].laps);if(lap>G.lap){G.lap=lap;play('coin',.8,1.4);say(lap===ROUTES[G.mode].laps?'آخر لفة!':'لفة '+lap,1.6)}}
   G.msgT-=dt;G.shake=Math.max(0,G.shake-dt);
   if(link&&(G.netT-=dt)<=0){G.netT=.1;const r=v=>Math.round(v*100)/100;
-    net({k:'p',w:G.foot?[r(G.man.x),r(G.man.z),r(G.man.h),r(G.man.y)]:0,o:prof.outfit,g:G.weapon||0,m:G.mode,x:r(me.x),z:r(me.z),h:r(me.h),vx:r(me.vx),vz:r(me.vz),n:Math.round(me.total),d:me.drift,s:r(me.steer),f:(me.brake?1:0)|(me.burning?2:0)|(me.shield>0?4:0)|(me.spin>0?8:0),done:r(me.done),sc:G.score})}
+    net({k:'p',ck:me.look.car,cp:me.look.paint,rd:G.ride?1:0,w:G.foot&&!G.ride?[r(G.man.x),r(G.man.z),r(G.man.h),r(G.man.y)]:0,o:prof.outfit,g:G.weapon||0,m:G.mode,x:r(me.x),z:r(me.z),h:r(me.h),vx:r(me.vx),vz:r(me.vz),n:Math.round(me.total),d:me.drift,s:r(me.steer),f:(me.brake?1:0)|(me.burning?2:0)|(me.shield>0?4:0)|(me.spin>0?8:0),done:r(me.done),sc:G.score})}
   sounds();
 }
 function sounds(){
@@ -845,7 +1110,7 @@ const WEAPONS=[
 const OUTFITS=[['#5a5d64','#22263a','رمادي وكحلي'],['#c80f1e','#17171d','أحمر وأسود'],['#1f9e6a','#8a7a5a','أخضر وبيج'],['#15161c','#15161c','أسود كامل'],['#ffd400','#3a5a9a','أصفر وجينز'],['#7a3b8f','#e8e8ee','بنفسجي']];
 const newMan=(x,z,h,o={})=>({x,z,h,vx:0,vz:0,drift:1,y:0,vy:0,walk:0,hp:100,down:0,hit:0,swing:0,cool:0,shirt:pick(PAINTS),pants:pick(['#22263a','#3a2a22','#2a3a2a','#55586a']),skin:pick(['#8a5a3a','#a8744e','#6b4228','#c99a72']),hair:pick(['#14100c','#14100c','#3a2414','#d8d8d8']),...o});
 const focus=()=>G.foot?G.man:G.me;
-const hourNow=()=>(6+(G?.clock??prof.clock??150)/75)%24; // a day and a night are 15 minutes each
+const hourNow=()=>clockHour(G?.clock??prof.clock??150);
 function townsfolk(near,first){ // leaves a door, walks the pavement, goes in somewhere else
   const hr=hourNow(),morning=hr>=6&&hr<10,evening=hr>=16&&hr<20,pool=morning?homes:evening?works:Math.random()<.5?homes:works,goal=morning?works:evening?homes:Math.random()<.5?homes:works;
   const close=pool.filter(d=>{const q=Math.hypot(d.wx-near.x,d.wz-near.z);return q<95&&(first||q>40)});
@@ -862,7 +1127,7 @@ function townsfolk(near,first){ // leaves a door, walks the pavement, goes in so
   return p}
 // streets by the shops are busy, downtown is steady, many side streets are nearly empty
 const busyness=(i,j)=>PLACES.some(p=>!p.open&&p.b[0]===i&&Math.abs(p.b[1]-j)<1)?40:(i*5+j*3)%7===0?18:city[i][j].kind==='tower'?12:(i+j*2)%3===0?6:1;
-const crowd=()=>{const h=hourNow(),f=G.foot===undefined?G.me:focus(),n=busyness(blockOf(f.x),blockOf(f.z));return f.x<-500||f.z>500?0:Math.round(n*(h>=6&&h<20?1:h>=20&&h<23?.5:.2))};
+const crowd=()=>{const h=hourNow(),f=G.foot===undefined?G.me:focus(),n=busyness(blockOf(f.x),blockOf(f.z));return !inCity(f.x,f.z,-20)?0:Math.round(n*(h>=6&&h<20?1:h>=20&&h<23?.5:.2))};
 function openInit(){
   const m=G.me;G.foot=true;G.man=newMan(m.x-Math.cos(m.h)*2.6,m.z+Math.sin(m.h)*2.6,m.h,{shirt:OUTFITS[prof.outfit][0],pants:OUTFITS[prof.outfit][1],skin:'#7a4a30',hair:'#14100c'});
   G.yaw=m.h;G.pitch=0;G.clock=prof.clock??150;G.peds=[];for(let i=0;i<crowd();i++)G.peds.push(townsfolk(G.man,true));
@@ -882,6 +1147,8 @@ function wanted(n,sure){
   if(G.stars>was){say('🚨 الشرطة بتفتش عليك — إنذار '+G.stars,2);play('flash',.6,.6)}
 }
 function enterExit(){
+  if(G.ride){G.ride=false;jumpOut(G.other,-1);return}
+  if(canRide()&&Math.hypot(G.other.x-G.man.x,G.other.z-G.man.z)<=Math.hypot(G.me.x-G.man.x,G.me.z-G.man.z)){G.ride=true;G.worship=null;G.cam=null;release();play('shift',.8,.7);say('ركبت مع '+(friend||'صاحبك'),1.6);return}
   if(G.foot){const all=[G.me,...G.parked,...G.traffic,...G.police];let best=null,d=5.2;
     for(const c of all){const q=Math.hypot(c.x-G.man.x,c.z-G.man.z);if(q<d){d=q;best=c}}
     if(!best){ // whistle for your own car
@@ -893,8 +1160,7 @@ function enterExit(){
       else if(G.parked.includes(best))G.parked.splice(G.parked.indexOf(best),1);
       G.parked.push(old);G.cars[G.cars.indexOf(old)]=best;G.me=best;best.nitro=Math.max(best.nitro,60);best.gear=1}
     G.foot=false;G.cam=null;release();play('shift',.8,.7)}
-  else{const c=G.me;if(Math.hypot(c.vx,c.vz)>6){say('وقّف العربية الأول',1);return}
-    const m=G.man;m.x=c.x-Math.cos(c.h)*2.3;m.z=c.z+Math.sin(c.h)*2.3;m.h=c.h;m.y=0;collide(m,.45);G.foot=true;G.yaw=c.h;c.vx=c.vz=0;c.drift=0;release();quiet();play('shift',.8,.6)}
+  else jumpOut(G.me,1)
 }
 function bring(){ // your car is delivered beside you
   const f=focus();if(!G.foot){say('إنت راكب عربية',1);return}
@@ -973,19 +1239,27 @@ function jobStep(dt){
   else if(j.id==='gang'&&G.gang.every(p=>p.down>0))win(j.pay)
 }
 function openUpdate(dt){
-  const m=G.man,me=G.me;G.clock=(G.clock+dt)%1800;prof.clock=G.clock;
+  const m=G.man,me=G.me;G.clock=(G.clock+dt)%DAY;prof.clock=G.clock;
   m.cool-=dt;m.swing-=dt;m.hit-=dt;
+  G.coast=(G.coast||0)-dt;adhanStep(dt);
   if(G.eating)eatStep(dt);
+  else if(G.ride)rideStep();
+  else if(G.roll){rollStep(dt);m.vy-=15*dt;m.y=Math.max(0,m.y+m.vy*dt)}
+  else if(G.worship){m.moving=0;if(!G.foot)G.worship=null}
   else if(G.foot){
     let jx=stickJ.x,jy=stickJ.y;const l=Math.min(1,Math.hypot(jx,jy));
     if(l>.12){const dir=G.yaw+Math.atan2(-jx,-jy),sp=(input.run?8.2:4.4)*l;m.h+=angle(dir-m.h)*Math.min(1,dt*12);m.x+=Math.sin(dir)*sp*dt;m.z+=Math.cos(dir)*sp*dt;m.walk+=sp*dt*2.3;m.moving=sp}else m.moving=0;
     if(input.jump&&m.y<=0)m.vy=5.6;
     m.vy-=15*dt;m.y=Math.max(0,m.y+m.vy*dt);if(!m.y&&m.vy<0)m.vy=0;
     collide(m,.45);
-    for(const c of [me,...G.parked,...G.traffic,...G.police]){if(c.x>700)continue;const dx=m.x-c.x,dz=m.z-c.z,d=Math.hypot(dx,dz),sp=c.road!==undefined?c.v||0:Math.hypot(c.vx,c.vz);
+    for(const c of [me,...G.parked,...G.traffic,...G.police,...(G.other&&!G.other.away?[G.other]:[])]){if(c.x>700)continue;const dx=m.x-c.x,dz=m.z-c.z,d=Math.hypot(dx,dz),sp=c.road!==undefined?c.v||0:Math.hypot(c.vx,c.vz);
       if(d<2&&d>.01&&m.y<1){m.x+=dx/d*(2-d);m.z+=dz/d*(2-d);if(sp>7&&!(c.bumped>G.clock)){c.bumped=G.clock+1;hurtPlayer(sp*2);play('crash',.6)}}}
-    if(input.fire)attack();
+    // people are solid too
+    for(const p of [...G.peds,...G.cops,...G.staff,...G.folk])if(!(p.down>0)){const dx=m.x-p.x,dz=m.z-p.z,d=Math.hypot(dx,dz);if(d<.7&&d>.01){m.x+=dx/d*(.7-d);m.z+=dz/d*(.7-d)}}
+    ranRed();
+    if(input.fire&&!worshipSpot()&&!(m.x>520))attack();
   }
+  if(!G.foot)ranRed();
   villagersStep(dt);phoneStep(dt);gpsStep(dt);
   // people
   const f=focus(),speed=G.foot?0:Math.hypot(me.vx,me.vz);
@@ -1047,9 +1321,14 @@ function message(m){
     else if(G?.other)G.other.look=distinct(link.look);return}
   if(m.k==='go'&&(MODES[m.mode]||m.mode==='free')){if(m.mode!=='free')begin(m.mode);else begin('free');return}
   if(!G)return;const c=G.other;
+  if(m.k==='invite'&&MODES[m.mode]){invited(m.mode);return}
+  if(m.k==='accept'&&MODES[m.mode]){say('وافق! يلا',1.5);begin(m.mode);return}
+  if(m.k==='decline'){say('صاحبك ما داير هسي',2);return}
   if(m.k==='p'&&c&&[m.x,m.z,m.h,m.vx,m.vz,m.n].every(Number.isFinite)){
     c.away=m.m!==G.mode;c.to={x:m.x,z:m.z,h:m.h};c.age=0;c.vx=m.vx;c.vz=m.vz;c.total=m.n;c.drift=m.d;c.steer=m.s||0;c.brake=m.f&1;c.burning=!!(m.f&2);c.shield=m.f&4?1:0;c.spin=m.f&8?.2:0;c.done=+m.done||0;c.score=+m.sc||0;
-    if(Array.isArray(m.w)&&m.w.every(Number.isFinite)){const o=OUTFITS[m.o]||OUTFITS[1],p=c.man||(c.man=newMan(m.w[0],m.w[1],0,{skin:'#7a4a30',hair:'#14100c',hp:1e9}));
+    if(CARS[m.ck]&&(c.look.car!==m.ck||c.look.paint!==m.cp))c.look=cleanLook({...c.look,car:m.ck,paint:m.cp});
+    if(m.rd&&!c.had){say((friend||'صاحبك')+' ركب معاك',2);play('shift',.7)}c.had=!!m.rd;
+    if(Array.isArray(m.w)&&m.w.every(Number.isFinite)&&!m.rd){const o=OUTFITS[m.o]||OUTFITS[1],p=c.man||(c.man=newMan(m.w[0],m.w[1],0,{skin:'#7a4a30',hair:'#14100c',hp:1e9}));
       p.moving=Math.hypot(m.w[0]-p.x,m.w[1]-p.z)*6;p.walk+=p.moving*.23;p.x=m.w[0];p.z=m.w[1];p.h=m.w[2];p.y=m.w[3];p.shirt=o[0];p.pants=o[1];p.weapon=+m.g|0}else c.man=null}
   else if(m.k==='hurt'&&G.mode==='free'){const d=clamp(+m.d||0,0,50);if(G.foot)hurtPlayer(d)}
   else if(m.k==='horn')play(['horn','truck','tune'][c?.look.horn||0],.7,.9);
@@ -1079,7 +1358,8 @@ function view(eye,target,fov,shiftX=0){
   const sky=screen==='garage'?SKIES.sunset:skyState();
   gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3fv(U.eye,eye);gl.uniform3fv(U.sky,hex(sky.sky));gl.uniform3fv(U.sun,sky.sun);gl.uniform1f(U.lit,sky.lit);
-  gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,0);
+  gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,0);gl.uniform1f(U.fog,1);
+  if(screen!=='garage')skyPass(eye);
 }
 function carsPass(list){
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
@@ -1104,6 +1384,8 @@ function drawGarage(dt){
 }
 function draw(dt){
   const me=G.me,v=Math.hypot(me.vx,me.vz);
+  if(G.mode==='free'&&G.ride){rideCamera(dt);return}
+  if(G.mode==='free'&&G.foot&&G.worship){worshipCamera();return}
   if(G.mode==='free'&&G.foot){drawFoot(dt);return}
   if(G.camera){cameraView();return}
   const move=v>6?Math.atan2(me.vx,me.vz):me.h,back=me.vx*Math.sin(me.h)+me.vz*Math.cos(me.h)<-1,want=me.spin>0||back||Math.cos(move-me.h)<0?me.h:move+angle(me.h-move)*.3;
@@ -1135,7 +1417,7 @@ function drawFoot(dt){
 }
 function scene(a,inside){
   const me=G.me,free=G.mode==='free',f=free?focus():me;
-  if(f.x>700)put(arena,I);else{put(world,I);buildingsPass(f,a);landsPass(f)}
+  if(f.x>700)put(arena,I);else{put(world,I);buildingsPass(f,a);landsPass(f);countryPass(f)}
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
   for(const [a1,b] of G.skids){const dx=b.x-a1.x,dz=b.z-a1.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*.18,nz=dx/l*.18;
     Q([[a1.x+nx,.07,a1.z+nz],[a1.x-nx,.07,a1.z-nz],[b.x-nx,.07,b.z-nz],[b.x+nx,.07,b.z+nz]],[.03,.02,.04],.72)}
@@ -1149,9 +1431,10 @@ function scene(a,inside){
   if(false)for(const m of MARKS){const col=hex(m.col);glowDisc(m.x,m.z,.12,6,6,0,col,.7);
     for(let i=0;i<12;i++){const p=i/12*6.283+now,q=(i+1)/12*6.283+now,P=(t,y)=>[m.x+Math.cos(t)*3.4,y,m.z+Math.sin(t)*3.4];V(...P(p,0),col,.6);V(...P(q,0),col,.6);V(...P(q,9),col,0);V(...P(p,0),col,.6);V(...P(q,9),col,0);V(...P(p,9),col,0)}}
   flush();
-  const list=[...G.cars.filter(c=>!c.away&&!(c.remote&&c.man)&&!(inside&&c===me)),...[...G.traffic,...(G.parked||[]),...(G.police||[])].filter(t=>Math.hypot(t.x-f.x,t.z-f.z)<150)];
+  const list=[...G.cars.filter(c=>!c.away&&!(inside&&c===me)),...[...G.traffic,...(G.parked||[]),...(G.police||[])].filter(t=>Math.hypot(t.x-f.x,t.z-f.z)<150)];
   carsPass(list);
   gl.uniform1f(U.shine,0);
+  if(f.x<700){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);lightsPass(f,list);flush();gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);if(free)trafficLights(f)}
   for(const c of list)if(c.look.car==='bike'){const mine=c===me&&!G.foot;drawBike(c,mine?{...RIDER,you:1}:c.ridden||c.remote?{...RIDER,shirt:c.shirt||'#2a5ad0'}:null)}
   if(free){
     const red=Math.floor(now*5)&1;for(const c of [...G.police,...G.traffic.filter(t=>t.patrol&&Math.hypot(t.x-f.x,t.z-f.z)<150)])for(const q of [-.3,.3])hbox(chain(T(c.x,(c.y||0)+1.95,c.z),RY(c.h),T(q,0,0)),.55,.16,.3,(q<0)^(red&&G.police.includes(c))?'#ff2030':'#2060ff',1);
@@ -1161,9 +1444,10 @@ function scene(a,inside){
     const rest=PLACES[0];
     if(Math.hypot(rest.cx-f.x,rest.z0-f.z)<60){const hr=hourNow();if(hr>=7&&hr<23)for(const k of [1,2])diner({x:rest.cx+SEATS[k].dx,z:rest.z0+SEATS[k].dz,fit:k*2},SEATS[k],now*.6+k*2)}
     if(G.eating)diner(G.man,G.eating.seat,now*.6);
-    else if(G.foot&&!(G.camera&&!G.camera.selfie))hero(G.man,WEAPONS[G.weapon],prof.outfit,'man',true);
+    else if(G.worship)worshipModel();
+    else if(G.foot&&!G.ride&&!(G.camera&&!G.camera.selfie))hero(G.man,WEAPONS[G.weapon],prof.outfit,'man',true);
     villagersPass(f);
-    if(G.other?.man&&!G.other.away)hero(G.other.man,WEAPONS[G.other.man.weapon],outfitOf(G.other.man.shirt));
+    if(G.other?.man&&!G.other.away&&!G.other.man.rd)hero(G.other.man,WEAPONS[G.other.man.weapon],outfitOf(G.other.man.shirt));
     if(G.job?.id==='taxi'&&!G.job.stage)npc({x:G.job.x,z:G.job.z,h:now,moving:0,who:'man_lo',fit:4})}
   flushBoxes();
   gl.uniform1f(U.flat_,1);
@@ -1196,7 +1480,9 @@ function buttons(){
   if(G&&G.near)b.start={x:W/2,y:H*.78,r:r};
   if(G&&G.mode==='free'&&G.foot){
     Object.assign(b,{fire:{x:W-r*3.6,y:H-r*1.5,r:r},run:{x:W-r*1.4,y:H-r*2.9,r:r},jump:{x:W-r*1.4,y:H-r*.95,r:r*.8},weapon:{x:W-r*1.4,y:H-r*5.2,r:r*.8}});
-    const f=G.man;if([G.me,...G.parked,...G.traffic,...G.police].some(c=>Math.hypot(c.x-f.x,c.z-f.z)<5.2))b.car={x:W-r*3.9,y:H-r*4,r:r*.85};
+    const f=G.man;if(G.ride||canRide()||[G.me,...G.parked,...G.traffic,...G.police].some(c=>Math.hypot(c.x-f.x,c.z-f.z)<5.2))b.car={x:W-r*3.9,y:H-r*4,r:r*.85};
+    if(G.worship)return{phone:b.phone,fire:b.fire,...(link?{mic:b.mic}:{}),cancel:{x:r*1.6,y:H-r*1.6,r:r}};
+    if(G.ride)return{phone:b.phone,car:b.car,...(link?{mic:b.mic}:{})};
     return b}
   Object.assign(b,{gas:{x:W-r*1.5,y:H-r*1.9,r:r*1.15},brake:{x:W-r*4.1,y:H-r*1.3,r:r},car:{x:W-r*1.4,y:H-r*4.4,r:r*.75},
     cam:{x:W-r*1.4,y:H*.3,r:r*.6},horn:{x:r*1.4,y:H-r*4,r:r*.65}});
@@ -1317,12 +1603,12 @@ function freeHud(R_){
   if(G.job)text((G.job.id==='delivery'?'📦':G.job.id==='taxi'?'🚕':'💀 '+G.gang.filter(p=>p.down<=0).length)+' '+Math.ceil(G.job.time)+' ث',R_,98,15,'#ffe14a','right');
   if(G.other&&!G.other.away){const o=G.other.man||G.other;text((friend||'صاحبك')+' '+Math.round(Math.hypot(o.x-focus().x,o.z-focus().z))+'م',R_,116,13,'#bfe9ff','right')}
 }
-const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/1500}};
+const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/2950}};
 function bigMap(v){G.map=v;release()}
 function drawBigMap(){
   const b=mapBox(),P=(x,z)=>[b.x+b.s/2-(x-WEST)*b.k,b.y+b.s/2-(z-NORTH)*b.k];ctx.fillStyle='#0d0b1cf2';ctx.fillRect(0,0,W,H);
   paintMap(ctx,b.x,b.y,b.s,b.s,WEST,NORTH,b.k);
-  for(const L of LANDS){const q=P(L.x,L.z);text(L.name,q[0],q[1]+4,12)}
+  for(const p of EXTRA){const q=P(p.x,p.z);text(p.icon+' '+p.name,q[0],q[1]+4,11)}
   for(const p of PLACES){const q=P(p.x,p.z);circle(q[0],q[1],8,p.col,'#fff');text(p.icon,q[0],q[1]+4,9)}
   if(G.way){const q=P(G.way.x,G.way.z);text('📍',q[0],q[1],20)}
   const f=focus(),q=P(f.x,f.z);circle(q[0],q[1],7,'#fff','#f22');text('إنت',q[0],q[1]-10,12);
@@ -1342,7 +1628,7 @@ function drawHud(v){
   if(ROUTES[G.mode]){text(rank()+'/'+G.cars.length,R_,78,28,'#ffc94d','right');text('لفة '+G.lap+'/'+ROUTES[G.mode].laps,R_,98,14,'#fff','right');text(G.time.toFixed(1),R_,116,14,'#bfe9ff','right')}
   else if(G.mode==='drag'){text(rank()+'/'+G.cars.length,R_,38,32,'#ffc94d','right');text(G.time.toFixed(2),R_,62,16,'#bfe9ff','right');text(Math.max(0,Math.round(DRAG.x1-me.x))+' متر',R_,82,13,'#fff','right')}
   else if(G.mode==='drift'){text(Math.round(G.score+G.drifted)+'',R_,38,32,'#ff8fd8','right');text(Math.max(0,60-G.time).toFixed(1)+' ث',R_,62,16,'#fff','right');if(G.other)text('صاحبك '+(G.other.score||0),R_,82,13,'#bfe9ff','right')}
-  else{text('$'+prof.coins,R_,62,18,'#8fe38f','right');freeHud(R_);if(G.other&&!G.other.away){text((friend||'صاحبك')+' '+Math.round(Math.hypot(G.other.x-me.x,G.other.z-me.z))+'م',R_,54,13,'#bfe9ff','right')}}
+  else{text('$'+prof.coins,R_,62,18,'#8fe38f','right');freeHud(R_);if(G.other&&!G.other.away){text((friend||'صاحبك')+' '+Math.round(Math.hypot(G.other.x-me.x,G.other.z-me.z))+'م',R_,82,13,'#bfe9ff','right')}}
   if(inside){const lift=(me.look.height||0)+.14+(me.y||0),h=me.h+me.slip*.4,at=(lx,ly)=>project(me.x+Math.sin(h)*.83+Math.cos(h)*lx,ly+lift,me.z+Math.cos(h)*.83-Math.sin(h)*lx);
     const c=[at(-.11,1.325),at(-.51,1.325),at(-.11,1.11),at(-.51,1.11)];
     if(c.every(Boolean)){const x=Math.min(...c.map(p=>p[0])),y=Math.min(...c.map(p=>p[1])),w=Math.max(...c.map(p=>p[0]))-x,hh=Math.max(...c.map(p=>p[1]))-y;
@@ -1358,28 +1644,33 @@ function drawHud(v){
   btn(b.left,'left',input.left);btn(b.right,'right',input.right);
   btn(b.gas,'gas',input.gas);btn(b.brake,'brake',input.brake);
   if(b.start){btn(b.start,'go');text(G.near.name,W/2,b.start.y-b.start.r-8,15,'#fff')}
-  btn(b.car,foot?'car':'exit');
-  if(foot&&b.fire){const w=WEAPONS[G.weapon];btn(b.fire,w.id,input.fire);btn(b.run,'run',input.run);btn(b.jump,'jump',input.jump);btn(b.weapon,'swap');
+  btn(b.car,foot&&!G.ride?'car':'exit');
+  if(G.worship){btn(b.fire,'fist',input.fire);if(b.cancel){circle(b.cancel.x,b.cancel.y,b.cancel.r,'#00000077','#fff');text('✖',b.cancel.x,b.cancel.y+6,18)}mosqueHud();return}
+  if(G.ride){text('راكب مع '+(friend||'صاحبك'),W/2,H-18,14,'#ffc94d')}
+  if(foot&&b.fire&&!G.ride){const w=WEAPONS[G.weapon];btn(b.fire,w.id,input.fire);btn(b.run,'run',input.run);btn(b.jump,'jump',input.jump);btn(b.weapon,'swap');
     if(w.ammo)text((prof.ammo[w.id]||0)+'',b.fire.x,b.fire.y+b.fire.r+11,12);
     const rr=unitSize()*1.25,cx0=stickJ.id===null?rr*1.9:stickJ.cx,cy0=stickJ.id===null?H-rr*1.6:stickJ.cy;circle(cx0,cy0,rr,'#0003','#fff6');circle(cx0+stickJ.x*rr,cy0+stickJ.y*rr,rr*.4,'#fff7');
     if(w.ammo){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();for(const [a,c] of [[-1,0],[1,0],[0,-1],[0,1]]){ctx.moveTo(W/2+a*4,H*.47+c*4);ctx.lineTo(W/2+a*11,H*.47+c*11)}ctx.stroke()}}
   if(glError)text('مشكلة في الرسم: '+glError.slice(0,60),W/2,H*.5,12,'#ff8080');
   if(G.other&&!G.other.away){const p=project(G.other.x,3,G.other.z);if(p)text(friend||'صاحبك',p[0],p[1],14,'#ffc94d')}
   if(G.count>.6&&G.count<3.6)text(Math.ceil(G.count-.6)+'',cx,H*.42,90,'#ffc94d');
-  if(G.msgT>0)text(G.msg,cx,H*.3,24,'#ffc94d');
+  if(G.mode==='free')mosqueHud();
+  if(G.msgT>0)text(G.msg,cx,H*.3,G.msg.length>30?17:24,'#ffc94d');
 }
 const touches=new Map();
 function touched(){for(const k in input)input[k]=0;for(const k of touches.values())input[k]=1}
 function which(e){const r=hud.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,b=buttons();
   let best=null,d=1.3;for(const k in b){const q=Math.hypot(x-b[k].x,y-b[k].y)/b[k].r;if(q<d){d=q;best=k}}return best}
 function act(k){
+  if(k==='fire'&&G.mode==='free'&&(G.worship||worshipSpot())){worshipPress();return}
+  if(k==='cancel'){worshipCancel();return}
   if(k==='menu')panel(true);
   else if(k==='cam'){prof.cam=(prof.cam+1)%3;keep();say(CAMNAMES[prof.cam],.9)}
   else if(k==='horn'){play(['horn','truck','tune'][G.me.look.horn||0],.9);net({k:'horn'})}
   else if(k==='mic')talking?stopTalk():startTalk();
   else if(k==='item')useItem(G.me);
   else if(k==='up')shift(G.me,1);else if(k==='down')shift(G.me,-1);
-  else if(k==='start'&&G.near){if(G.near.m)go(G.near.m);else visit(G.near.p)}
+  else if(k==='start'&&G.near){if(G.near.m)invite(G.near.m);else visit(G.near.p)}
   else if(k==='car')enterExit();
   else if(k==='weapon'){do G.weapon=(G.weapon+1)%WEAPONS.length;while(!prof.guns[G.weapon]);say(WEAPONS[G.weapon].icon+' '+WEAPONS[G.weapon].name,1)}
   else if(k==='phone')phone();else if(k==='screen')carScreen();else if(k==='map')bigMap(true);
@@ -1433,7 +1724,7 @@ const earn=(amount,label)=>{prof.coins+=amount;record(amount,label);keep()};
 const buy=(price,fn,label='مشتريات')=>{if(prof.coins<price){say('قروشك ما كفاية — اشتغل مهمة',1.6);return false}prof.coins-=price;record(-price,label);fn();keep();play('coin',.8);return true};
 function visit(id){
   const p=PLACES.find(p=>p.id===id),m=G.man;
-  if(id==='stadium'){sheet(p.name,[['🏁 ابدأ السباق (٣ لفات)','gold',()=>go('circuit')]]);return}
+  if(id==='stadium'){sheet(p.name,[['🏁 ابدأ السباق (٣ لفات)','gold',()=>invite('circuit')]]);return}
   if(!G.foot&&['food','guns','clothes','hospital','phones'].includes(id))return;
   if(id==='phones'){shopPhones();return}
   if(id==='garage'){garage();return}
@@ -1454,11 +1745,11 @@ const RECITERS=[['الزين محمد أحمد','https://server9.mp3quran.net/al
   ['مشاري العفاسي','https://server8.mp3quran.net/afs/'],['عبد الرحمن السديس','https://server11.mp3quran.net/sds/'],['محمد صديق المنشاوي','https://server10.mp3quran.net/minsh/'],['سعد الغامدي','https://server7.mp3quran.net/s_gmd/']];
 const SURAHS='الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس'.split('،');
 const media={el:new Audio(),kind:null,title:'',surah:1,note:'',file:''};
-const duck=()=>media.kind&&!media.el.paused?(media.kind==='quran'?.15:.45):1; // the game gets quieter
+const duck=()=>media.kind&&!media.el.paused?(media.kind==='quran'?0:.45):1; // the game gets quieter
 function startMedia(kind,src,title){
   media.kind=kind;media.title=title;media.note='جاري التشغيل...';prof.radio=false;keep();hum('music',0);
-  const a=media.el;a.src=src;a.volume=prof.ears?1:.8;a.play().then(()=>media.note='').catch(()=>media.note='ما اشتغل — اتأكد من النت');refreshPlayer()}
-function playSurah(n){media.surah=(n+113)%114+1;const r=RECITERS[prof.reciter||0];
+  const a=media.el;a.src=src;a.volume=1;a.play().then(()=>media.note='').catch(()=>media.note='ما اشتغل — اتأكد من النت');refreshPlayer()}
+function playSurah(n){media.surah=(n+113)%114+1;prof.surah=media.surah;keep();const r=RECITERS[prof.reciter||0];
   startMedia('quran',r[1]+String(media.surah).padStart(3,'0')+'.mp3','سورة '+SURAHS[media.surah-1]+' — '+r[0])}
 function stopMedia(){media.el.pause();media.kind=null;media.title='';media.note='';refreshPlayer()}
 media.el.onended=()=>{if(media.kind==='quran')playSurah(media.surah+1);else refreshPlayer()};
@@ -1475,7 +1766,9 @@ function controls(box,prev,next){const c=tag(box,'div','ctrl');
 function quranApp(box){
   tag(box,'h4','','القرآن الكريم');tag(box,'p','now','');controls(box,()=>playSurah(media.surah-1),()=>playSurah(media.surah+1));
   const who=tag(box,'button','pick','🎙 '+RECITERS[prof.reciter||0][0]+' (غيّر القارئ)',()=>{prof.reciter=((prof.reciter||0)+1)%RECITERS.length;keep();who.textContent='🎙 '+RECITERS[prof.reciter][0]+' (غيّر القارئ)';if(media.kind==='quran')playSurah(media.surah)});
-  const list=tag(box,'div','surahs');SURAHS.forEach((s,i)=>tag(list,'button','',(i+1)+'. '+s,()=>playSurah(i+1)));refreshPlayer()}
+  tag(box,'button','pick go_','▶ شغّل المصحف متواصل — من سورة '+SURAHS[(prof.surah||1)-1],()=>playSurah(prof.surah||1));
+  const more=tag(box,'button','pick','📜 اختار سورة',()=>{list.hidden=!list.hidden});
+  const list=tag(box,'div','surahs');list.hidden=true;SURAHS.forEach((s,i)=>tag(list,'button','',(i+1)+'. '+s,()=>playSurah(i+1)));refreshPlayer()}
 function musicApp(box){
   tag(box,'h4','','الموسيقى');tag(box,'p','now','');controls(box);
   rowIn(box,'📻','راديو المدينة',prof.radio?'شغال — المس تطفيه':'المس تشغله',function(){stopMedia();prof.radio=!prof.radio;keep();this.querySelector('small').textContent=prof.radio?'شغال — المس تطفيه':'المس تشغله'});
@@ -1504,13 +1797,11 @@ function shopPhones(){
     ...Object.entries(EARS).map(([id,e])=>['🎧 '+e.name+(ears.includes(id)?prof.ears===id?' ✓ لابسها':' — البسها':' — $'+e.price),ears.includes(id)?'green':'gold',()=>{
       if(ears.includes(id)){prof.ears=prof.ears===id?'':id;keep()}else buy(e.price,()=>{ears.push(id);prof.ears=id;say('لبست '+e.name,1.4)},'سماعة')}])])}
 // ---- maps drawn on any screen, and the route to where you want to go ----
-const COUNTRY=[[-EDGE,0],[-814,0],[-860,-4],[-900,-5],[-950,-9],[-985,-13]]; // the road to the village
-const NORTHWAY=[[0,EDGE],[0,720],[0,760],[-55,760],[55,760]];
+const EXTRA=[{name:'البلدة',x:0,z:760,icon:'🏘'},{name:'القرية',x:-900,z:-5,icon:'🌾'},{name:'الجامع',x:590,z:18,icon:'🕌'},{name:'دبي',x:0,z:-1760,icon:'🌆'}];
 const GRAPH=(()=>{const nodes=[],edges=[];const node=(x,z)=>{let i=nodes.findIndex(n=>Math.hypot(n[0]-x,n[1]-z)<1);if(i<0){i=nodes.length;nodes.push([x,z])}return i};
   const link_=(a,b)=>{const i=node(...a),j=node(...b);edges.push([i,j])};
   for(const r of ROADS)for(let k=0;k<N;k++){link_([r,ROADS[k]],[r,ROADS[k+1]]);link_([ROADS[k],r],[ROADS[k+1],r])}
-  link_([-480,0],COUNTRY[0]);for(let i=1;i<COUNTRY.length;i++)link_(COUNTRY[i-1],COUNTRY[i]);
-  link_([0,480],NORTHWAY[0]);link_(NORTHWAY[0],NORTHWAY[1]);link_(NORTHWAY[1],NORTHWAY[2]);link_(NORTHWAY[2],NORTHWAY[3]);link_(NORTHWAY[2],NORTHWAY[4]);
+  for(const w of [...Object.values(WAYS),[[-55,760],[0,760],[55,760]],[[545,0],[545,18],[590,18]]])for(let i=1;i<w.length;i++)link_(w[i-1],w[i]);
   return{nodes,edges}})();
 function onRoad(x,z){let best=null,d=1e9;for(const [i,j] of GRAPH.edges){const a=GRAPH.nodes[i],b=GRAPH.nodes[j],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz),0,1),px=a[0]+dx*t,pz=a[1]+dz*t,q=Math.hypot(x-px,z-pz);if(q<d){d=q;best={x:px,z:pz,i,j}}}return best}
 function routeTo(from,to){
@@ -1545,15 +1836,15 @@ function paintMap(g,x,y,w,h,cx,cz,k){ // north is up
   for(const p of PLACES)dot(p,p.col,Math.max(2,5*k));const to=goal();if(to)dot(to,'#fff',4);dot(focus(),'#ff3040',4);g.restore()}
 function placeName(f){
   const p=PLACES.find(p=>Math.hypot(p.x-f.x,p.z-f.z)<45);if(p)return 'جنب '+p.name;
-  if(f.z>700)return 'البلدة';if(f.x<-810)return 'القرية';if(f.x<-EDGE)return 'طريق القرية';if(f.z>EDGE)return 'طريق البلدة';return 'المدينة'}
+  if(f.z<-1680)return 'دبي';if(f.z<-EDGE)return 'طريق دبي';if(f.x>520)return 'الجامع';if(f.x>EDGE)return 'طريق الجامع';if(f.z>700)return 'البلدة';if(f.x<-810)return 'القرية';if(f.x<-EDGE)return 'طريق القرية';if(f.z>EDGE)return 'طريق البلدة';return 'المدينة'}
 function mapApp(box,big){
   tag(box,'h4','','📍 '+placeName(focus())+(G.route?' — باقي '+Math.round(routeLength(G.route))+' م':''));
   const c=tag(box,'canvas','map');c.width=480;c.height=big?330:420;const f=focus(),k=c.width/520;let cx=f.x,cz=f.z,whole=false,z=k;
   const draw=()=>paintMap(c.getContext('2d'),0,0,c.width,c.height,cx,cz,z);draw();
   c.onclick=e=>{const r=c.getBoundingClientRect(),a=(e.clientX-r.left)*c.width/r.width,b=(e.clientY-r.top)*c.height/r.height;
     G.way={x:cx-(a-c.width/2)/z,z:cz-(b-c.height/2)/z};G.gpsT=0;gpsStep(0);say('المسار جاهز — اتبع السهم الأزرق',1.6);draw()};
-  tag(box,'button','pick','🗺 كل الخريطة / قريب',()=>{whole=!whole;z=whole?c.height/1500:k;cx=whole?-250:f.x;cz=whole?150:f.z;draw()});
-  const to=tag(box,'div','places');for(const p of [...PLACES,{name:'البلدة',x:0,z:760,icon:'🏘'},{name:'القرية',x:-900,z:-5,icon:'🌾'}])
+  tag(box,'button','pick','🗺 كل الخريطة / قريب',()=>{whole=!whole;z=whole?c.height/2950:k;cx=whole?WEST:f.x;cz=whole?NORTH:f.z;draw()});
+  const to=tag(box,'div','places');for(const p of [...EXTRA,...PLACES])
     tag(to,'button','',p.icon+' '+p.name,()=>{G.way={x:p.x,z:p.open||!p.id?p.z:p.z0-4};G.gpsT=0;gpsStep(0);say('المسار لـ '+p.name+' جاهز',1.6);draw()})}
 // ---- the screen in the car ----
 function carScreen(app='map'){
@@ -1620,7 +1911,7 @@ function showPhone(app){
   else if(app==='jobs'){tag(scr,'h4','','الشغل');
     rowIn(scr,'💼',G.job?'في مهمة شغالة':'مافي مهمة هسي',G.job?'المس عشان تلغيها':'شوف الرسائل',()=>{if(G.job){G.job=null;G.gang=[];say('لغيت المهمة',1.2)}showPhone('jobs')});
     rowIn(scr,'📊','المهمات المنجزة',String(prof.jobs));rowIn(scr,'🏆','سباقات كسبتها',String(prof.wins))}
-  else if(app==='race'){tag(scr,'h4','','حلبة السباق');rowIn(scr,'🏁','امشي هناك','المسار حيظهر ليك',()=>{shut();mark('stadium')});rowIn(scr,'🎟️','ابدأ سباق هسي','٣ لفات — 🚗 بعربيتك',()=>{shut();go('circuit')})}
+  else if(app==='race'){tag(scr,'h4','','حلبة السباق');rowIn(scr,'🏁','امشي هناك','المسار حيظهر ليك',()=>{shut();mark('stadium')});rowIn(scr,'🎟️','ابدأ سباق هسي','٣ لفات — 🚗 بعربيتك',()=>{shut();invite('circuit')})}
 }
 function phoneStep(dt){
   const h=G.holding;if(!h)return;h.t+=dt;
@@ -1723,7 +2014,7 @@ window.raceLink=host=>{
 };
 window.raceMessage=message;
 window.raceEnd=()=>{if(link){close();link=null;R('menu').hidden=false}};
-R('raceagain').onclick=()=>go(G.mode);
+R('raceagain').onclick=()=>{const m=G.mode;R('raceend').hidden=true;invite(m)};
 R('raceout').onclick=()=>go('free');
 R('gexit').onclick=leave;
 const back=window.appBack;window.appBack=()=>{
@@ -1731,5 +2022,5 @@ const back=window.appBack;window.appBack=()=>{
   if(screen==='garage')leave();else if(!R('phone').hidden)R('phone').hidden=true;else panel(R('racepanel').hidden);
 };
 window.raceMenu=()=>{R('raceinfo').textContent='🪙 '+prof.coins+' • انتصارات '+prof.wins};
-window.raceState=()=>G;window.raceStep=dt=>{if(G)update(dt)};window.raceDo={input,job,visit:visit,city,PLACES,homes,go,garage,panel,at,prof,choose,setGear,steering,enter:enterExit,wanted,visit,phone,map:bigMap};window.raceSounds=SOUNDS;
+window.raceState=()=>G;window.raceStep=dt=>{if(G)update(dt)};window.raceDo={act,invite,input,job,visit:visit,city,PLACES,homes,go,garage,panel,at,prof,choose,setGear,steering,enter:enterExit,wanted,visit,phone,map:bigMap};window.raceSounds=SOUNDS;
 })();
