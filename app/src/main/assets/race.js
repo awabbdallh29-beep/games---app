@@ -109,7 +109,7 @@ function collide(c,r){ // pushes things out of walls; returns how hard it hit
       if(d<off){off=d;best=q>max?[px+(c.x-px)/q*max,pz+(c.z-pz)/q*max]:[c.x,c.z]}}
     if(off>.001)bounce((best[0]-c.x)/off,(best[1]-c.z)/off,off);
     for(const L of LANDS)if(Math.abs(c.x-L.x)<L.half+4&&Math.abs(c.z-L.z)<L.half+4)for(const b of L.walls)block(b);
-    for(const b of SOLIDS)if(Math.abs(c.x-b[0])<50&&Math.abs(c.z-b[1])<50)block(b);
+    for(const b of SOLIDS)if(c.x>b[0]-5&&c.x<b[2]+5&&c.z>b[1]-5&&c.z<b[3]+5)block(b);
     if(!inCity(c.x,c.z))return hard}
   for(const b of city[blockOf(c.x)][blockOf(c.z)].boxes)block(b);
   return hard;
@@ -186,7 +186,7 @@ varying vec4 col;varying vec3 away;
 void main(){vec4 w=model*vec4(p,1.);away=w.xyz-eye;gl_Position=vp*w;
 loc=vec4(p,0.);win=0.;wpos=w.xyz;wn=vec3(0.,1.,0.);if(flat_>.5){col=vec4(c,e);return;}
 vec3 base=c;if(design>0.&&distance(c,paint)<.02)loc.w=1.;
-vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;wn=nn;if(e>.39&&e<.41)win=1.;vec3 L=normalize(vec3(-.45,.75,.35));
+vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;wn=nn;if(e>.39&&e<.41)win=1.;if(e>.41&&e<.43)win=2.;vec3 L=normalize(vec3(-.45,.75,.35));
 vec3 col3=base*(.42+.62*max(dot(nn,L),0.)+.14*max(nn.y,0.))*sun;
 float spec=pow(max(dot(nn,normalize(L+v)),0.),28.)*shine, rim=pow(1.-max(dot(nn,v),0.),3.)*shine;
 col3+=vec3(1.,.93,.85)*spec*.7+vec3(.9,.45,.6)*rim*.3;
@@ -216,7 +216,11 @@ else if(t==ty){if(dy<0.)c=vec3(.5,.33,.2)*(mod(floor(hu*8.)+floor(z*8.),2.)<1.?1
 else c=wall*(z>.4&&z<.72&&hy<.7?.5:.78);
 return c*(1.-.22*z);}
 void main(){vec3 rgb=col.rgb;
-if(win>.5&&abs(wn.y)<.5){vec3 r=room();rgb=mix(rgb,r,.42+.55*lit);
+if(win>1.5&&abs(wn.y)<.5){float u=abs(wn.x)>abs(wn.z)?wpos.z:wpos.x,h=rnd_(vec3(floor(u/3.2),floor(wpos.y/3.),7.));
+float edge=step(mod(wpos.y,3.),.22)+step(mod(u,3.2),.12);
+rgb=mix(rgb,sky,(.16+.22*clamp(wpos.y/250.,0.,1.))*(1.-lit));
+if(edge>.5)rgb*=.72;else if(h<.45)rgb=mix(rgb,h<.3?vec3(1.,.86,.55):vec3(.8,.9,1.),lit*.9);}
+if(win>.5&&win<1.5&&abs(wn.y)<.5){vec3 r=room();rgb=mix(rgb,r,.42+.55*lit);
 float u=abs(wn.x)>abs(wn.z)?wpos.z:wpos.x;if(mod(u,1.6)<.07)rgb*=.45;}
 if(loc.w>.99){float x=abs(loc.x),y=loc.y;bool on_=false;
 if(design<1.5)on_=x>.12&&x<.38;else if(design<2.5)on_=x<.34;else if(design<3.5)on_=y>.42&&y<.56&&x>.6;else on_=y>.86;
@@ -290,7 +294,7 @@ function buildKit(){
     kitMesh[n]=buffer(d)}
 }
 // ---- two villages west of the city, and real people ----
-const WORLD=window.WORLD,WEST=-170,NORTH=-610; // WEST: the middle of the whole map, side to side
+const WORLD=window.WORLD,WEST=-170,NORTH=-755; // WEST: the middle of the whole map, side to side
 const bytes_=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
 const LANDS=['town','lane'].map((id,i)=>{const v=WORLD[id];return{...v,id,name:i?'القرية':'البلدة',hm:new Int8Array(bytes_(v.h)),n:Math.round(v.half*2/v.step)+1,
   walls:v.box.map(b=>[b[0]+v.x,b[1]+v.z,b[2]+v.x,b[3]+v.z]),mesh:null}});
@@ -302,7 +306,7 @@ const WAYS={
   east:[[EDGE,0],[545,0]]};
 const SEGS=Object.values(WAYS).flatMap(w=>w.slice(1).map((b,i)=>[w[i][0],w[i][1],b[0],b[1]]));
 const MX=590; // the mosque, where the sun goes down
-const AREAS=[[-EDGE,-EDGE,EDGE,EDGE],[-989,-94,-810,83],[-60,716,60,804],[522,-50,662,50],[-165,-2030,165,-1692]];
+const AREAS=[[-EDGE,-EDGE,EDGE,EDGE],[-989,-94,-810,83],[-60,716,60,804],[522,-50,662,50],[-250,-2335,250,-1692]];
 const RIVERS=[-800,-1450];
 const roadX=(way,z)=>{for(let i=1;i<way.length;i++){const a=way[i-1],b=way[i];if((a[1]-z)*(b[1]-z)<=0&&a[1]!==b[1])return lerp(a[0],b[0],(z-a[1])/(b[1]-a[1]))}return 0};
 const BRIDGE=[.45,.45,.61,.76,.89,1,1.09,1.16,1.2,1.23,1.25,1.23,1.2,1.16,1.09,1,.89,.76,.61,.45,.45]; // the stone bridge in the village
@@ -315,12 +319,24 @@ for(const L of LANDS)if(L.id==='lane')L.walls.push([-879,-8.6,-861,-8.1],[-879,-
 const MOSQUE_WALLS=[[560,-30.4,620,-29.6],[560,-30,560.8,10],[619.2,-30,620,10],[560,9.6,580,10.4],[600,9.6,620,10.4],
   [554,12,558,16],[622,12,626,16],[532,36.3,552,37]];
 SOLIDS.push(...MOSQUE_WALLS);
-const DUBAI={towers:[],palms:[]};
-(function(){const names=['skyscraper-a','skyscraper-b','skyscraper-e','i'];let n=0;
-  for(const x of [-118,-58,58,118])for(let z=-1730;z>=-1940;z-=52){const s=13+n*5%7,tall=2.2+(n*7%5)*.55;if(x===118&&z<-1900){n++;continue}
-    DUBAI.towers.push({name:names[n%4],x,z,s,tall,yaw:(n%4)*1.5708});solid(x,z,s*1.7,s*1.7);n++}
-  solid(0,-1975,34,34);solid(122,-1985,26,20);solid(0,-1845,13,13);
-  for(let z=-1710;z>=-1920;z-=26)for(const x of [-13,13]){DUBAI.palms.push([x,z]);solid(x,z,.7,.7)}})();
+const DUBAI={towers:window.DUBAIB,palms:[]};
+for(const t of DUBAI.towers)SOLIDS.push(t.box);
+for(let z=-1710;z>=-2110;z-=28)for(const x of [-13,13]){DUBAI.palms.push([x,z]);solid(x,z,.7,.7)}
+solid(-111,-2244,86,104); // the fountain lake
+solid(0,-2140,15,15);
+function towerMesh(t){ // unpack a building the first time it is needed
+  const p=new Int16Array(bytes_(t.p)),i=new Uint16Array(bytes_(t.i)),c=new Uint8Array(bytes_(t.c)),d=new Float32Array(i.length*10);
+  for(let k=0,o=0;k<i.length;k+=3){let q=t.pal[c[k/3]];q=q[3]?[Math.min(255,q[0]*.85+10),Math.min(255,q[1]*1.08+10),Math.min(255,q[2]*1.18+16),1]:[Math.min(255,q[0]*1.06+18),Math.min(255,q[1]*1.06+18),Math.min(255,q[2]*1.06+16),0];
+    const A0=i[k]*3,B=i[k+1]*3,C=i[k+2]*3,ux=p[B]-p[A0],uy=p[B+1]-p[A0+1],uz=p[B+2]-p[A0+2],vx=p[C]-p[A0],vy=p[C+1]-p[A0+1],vz=p[C+2]-p[A0+2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz);if(l){nx/=l;ny/=l;nz/=l}else ny=1; // the face's own direction, for light and windows
+    for(let j=0;j<3;j++){const v=i[k+j]*3;d[o++]=p[v]/20;d[o++]=p[v+1]/20;d[o++]=p[v+2]/20;d[o++]=nx;d[o++]=ny;d[o++]=nz;d[o++]=q[0]/255;d[o++]=q[1]/255;d[o++]=q[2]/255;d[o++]=q[3]?.42:0}}
+  return buffer(d)}
+function towersPass(){
+  const half=Math.max(W/H,1)*.9;gl.uniform1f(U.fog,.3);
+  for(const t of DUBAI.towers){const r=(t.box[2]-t.box[0]+t.box[3]-t.box[1])*.6,ahead=vp[3]*t.x+vp[7]*t.h/2+vp[11]*t.z+vp[15],side=vp[0]*t.x+vp[4]*t.h/2+vp[8]*t.z+vp[12];
+    if(ahead<-r||Math.abs(side)>Math.max(ahead,0)+r*2+half*40)continue; // behind you or far off to the side
+    put(t.mesh||=towerMesh(t),t.m||=T(t.x,0,t.z))}
+  gl.uniform1f(U.fog,1)}
 const roadStrip=(g,a,b,half,y,col,e)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*half,nz=dx/l*half;
   g.quad([a[0]+nx,y,a[1]+nz],[b[0]+nx,y,b[1]+nz],[b[0]-nx,y,b[1]-nz],[a[0]-nx,y,a[1]-nz],hex(col),e)};
 function cone(g,x,y,z,r0,r1,h,col,sides=9,e=0){const c=typeof col==='string'?hex(col):col;for(let i=0;i<sides;i++){const a=i/sides*6.283,b=(i+1)/sides*6.283,P=(t,r,yy)=>[x+Math.cos(t)*r,yy,z+Math.sin(t)*r];g.quad(P(a,r0,y),P(b,r0,y),P(b,r1,y+h),P(a,r1,y+h),c,e)}}
@@ -350,16 +366,21 @@ function countryBuild(){
   countryMesh=buffer(g.d);
   // Dubai
   const d=builder();
-  d.flat(-460,-2060,460,-1690,-.06,'#d8bc84');d.flat(-700,-2500,700,-2060,-.05,'#1f8fc0',.3);
-  d.flat(-165,-2030,165,-1692,.02,'#c8c0b0');d.flat(-9,-2000,9,-1695,.04,'#33333a');for(let z=-1996;z<-1700;z+=9)d.flat(-.18,z,.18,z+4,.06,'#f0f0f0',.3);
+  d.flat(-460,-2340,460,-1690,-.2,'#b99a62');d.flat(-700,-2760,700,-2340,-.16,'#1a7fb4',.25);
+  d.flat(-250,-2335,250,-1692,-.07,'#8f8a84');
+  for(let x=-250;x<=250;x+=10)d.flat(x,-2335,x+.15,-1692,-.04,'#77726c');for(let z=-2330;z<-1692;z+=10)d.flat(-250,z,250,z+.15,-.04,'#77726c');
+  // pavements, roads and lane lines
+  for(const s of [-1,1])d.flat(s*9,-2160,s*17,-1695,-.01,'#b8a488');
+  d.flat(-9,-2178,9,-1695,.05,'#33333a');d.flat(-150,-2180,172,-2164,.055,'#33333a');d.flat(-112,-1792,-9,-1780,.052,'#33333a');d.flat(9,-1794,105,-1782,.052,'#33333a');
+  for(let z=-2158;z<-1700;z+=9)d.flat(-.18,z,.18,z+4,.08,'#f0f0f0',.3);for(let x=-146;x<168;x+=9)d.flat(x,-2172.2,x+4,-2171.8,.08,'#f0f0f0',.3);
+  // gardens
+  for(const s of [-1,1])for(let z=-1712;z>-2130;z-=70){d.flat(s*19,z-28,s*27,z,-.015,'#3f8f3f');for(let k=0;k<12;k++){const fx=s*(20+rand()*6),fz=z-26+rand()*24;d.box(fx,-.01,fz,.7,.3,.7,['#d0306a','#e8b830','#f4f0f0','#8a40c0'][k%4])}}
+  // the dancing fountain lake beside Burj Khalifa
+  d.flat(-156,-2300,-66,-2188,0,'#e8e0d0');d.flat(-152,-2296,-70,-2192,.02,'#1596c8',.3);
+  for(let i=0;i<17;i++){const a=i/16*3.1416,x=-111-Math.cos(a)*30,z=-2244+Math.sin(a)*24,h=4+Math.sin(a)*9;cone(d,x,0,z,.55,.08,h,'#d8f4ff',6,.7)}
   for(const [x,z] of DUBAI.palms){cone(d,x,0,z,.35,.22,6,'#9a7448',7);for(let i=0;i<7;i++){const a=i*.9,ex=x+Math.cos(a)*2.8,ez=z+Math.sin(a)*2.8;d.quad([x,6,z],[x+Math.cos(a+.45),6.5,z+Math.sin(a+.45)],[ex,5.1,ez],[x+Math.cos(a-.45),6.5,z+Math.sin(a-.45)],hex('#2f8a40'))}}
-  // the tallest tower: a tapering spire in steps
-  let y=0,r=17;for(let i=0;i<11;i++){const h=20-i*.8;cone(d,0,y,-1975,r,r*.93,h,i%2?'#9ab8d0':'#b8d0e4',12,.4);cone(d,0,y+h,-1975,r*.93,r*.84,.8,'#e8f4ff',12,.5);y+=h+.8;r*=.84}
-  cone(d,0,y,-1975,1,0,34,'#e8f0f8',8,.5);
-  // a sail-shaped hotel by the sea
-  for(let i=0;i<22;i++){const t=i/22,w=24*Math.sin(3.14*(1-t)*.5+.08);d.box(110+w/2,i*4,-1985,w,4,13,i%3?'#e8eef8':'#8ab0d8',i%3?0:.4)}d.box(110,0,-1985,1.4,104,1.4,'#f4f4f4',.3);
   // the fountain
-  cone(d,0,0,-1845,8,8,.9,'#e8e0d0',20);cone(d,0,.6,-1845,7.4,0,0,'#40b0e0',20,.5);cone(d,0,0,-1845,1,.5,3,'#e8e0d0',10);
+  cone(d,0,0,-2140,8,8,.9,'#e8e0d0',20);cone(d,0,.6,-2140,7.4,0,0,'#40b0e0',20,.5);cone(d,0,0,-2140,1,.5,3,'#e8e0d0',10);
   // the gate of the city
   for(const s of [-1,1])d.box(s*11,0,-1694,2.4,11,2.4,'#e8d8b0');d.box(0,11,-1694,26,2.6,1.6,'#c01040',.5);
   dubaiMesh=buffer(d.d);
@@ -388,7 +409,7 @@ function countryBuild(){
 function countryPass(f){
   if(!countryMesh)countryBuild();
   put(countryMesh,I);
-  if(f.z<-1250){put(dubaiMesh,I);for(const t of DUBAI.towers){const m=KIT.m[t.name],k=t.s*1.7/(m.b[1]-m.b[0]);t.m||=chain(T(t.x,0,t.z),RY(t.yaw),S(k,k*t.tall,k));put(kitMesh[t.name],t.m)}}
+  if(f.z<-1250){put(dubaiMesh,I);towersPass()}
   if(f.x>260){put(mosqueMesh,I);if(!(f.x>556&&f.x<624&&f.z>-32&&f.z<14))put(mosqueRoof,I)}
 }
 // ---- day and night, the sun, the moon, moving clouds, lights ----
@@ -523,6 +544,10 @@ function worshipCamera(){
 function textWrap(line,x,y,max,size){const words=line.split(' ');let row='',n=0;ctx.font='bold '+size+'px sans-serif';
   for(const w of words){const t=row?row+' '+w:w;if(ctx.measureText(t).width>max&&row){text(row,x,y+n*(size+5),size);row=w;n++}else row=t}
   text(row,x,y+n*(size+5),size);return n+1}
+function dubaiHud(){
+  const f=focus();if(f.z>-1690)return;let best=null,d=90;
+  for(const t of DUBAI.towers)if(t.name){const q=Math.hypot(t.x-f.x,t.z-f.z)-(t.box[2]-t.box[0])/2;if(q<d){d=q;best=t}}
+  if(best)text('🏙 '+best.name,W/2,56,15,'#ffd86a')}
 function mosqueHud(){
   const panel=(y,h)=>{ctx.fillStyle='#06140ee0';ctx.fillRect(W*.14,y,W*.72,h)};
   if(G.worship){const w=G.worship;panel(34,70);text(w.title+'  ('+(w.i+1)+'/'+w.steps.length+')',W/2,52,13,'#ffd86a');textWrap(w.steps[w.i][1],W/2,75,W*.68,14);text('دوس زر الضرب للخطوة الجاية',W/2,H-14,12,'#bfe9ff');return}
@@ -1353,7 +1378,7 @@ function flush(){if(!DYN.length)return;gl.bindBuffer(gl.ARRAY_BUFFER,dyn);gl.buf
 function glowDisc(x,z,y,rx,rz,yaw,col,al){const c=Math.cos(yaw),s=Math.sin(yaw),P=a=>[x+c*Math.cos(a)*rx+s*Math.sin(a)*rz,y,z-s*Math.cos(a)*rx+c*Math.sin(a)*rz];
   for(let i=0;i<16;i++){V(x,y,z,col,al);for(const a of [i/16*6.283,(i+1)/16*6.283]){const p=P(a);V(p[0],p[1],p[2],col,0)}}}
 function view(eye,target,fov,shiftX=0){
-  const asp=W/H,p=perspective(asp>1?fov*.82:fov*1.25,asp,screen!=='garage'&&prof.cam%3===2&&G&&!G.foot?.12:.5,720);p[8]=shiftX;
+  const asp=W/H,p=perspective(asp>1?fov*.82:fov*1.25,asp,screen!=='garage'&&prof.cam%3===2&&G&&!G.foot?.12:.5,screen!=='garage'&&G&&G.mode==='free'&&focus().z<-1250?1600:720);p[8]=shiftX;
   vp=mul(p,lookAt(eye,target));
   const sky=screen==='garage'?SKIES.sunset:skyState();
   gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -1603,7 +1628,7 @@ function freeHud(R_){
   if(G.job)text((G.job.id==='delivery'?'📦':G.job.id==='taxi'?'🚕':'💀 '+G.gang.filter(p=>p.down<=0).length)+' '+Math.ceil(G.job.time)+' ث',R_,98,15,'#ffe14a','right');
   if(G.other&&!G.other.away){const o=G.other.man||G.other;text((friend||'صاحبك')+' '+Math.round(Math.hypot(o.x-focus().x,o.z-focus().z))+'م',R_,116,13,'#bfe9ff','right')}
 }
-const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/2950}};
+const mapBox=()=>{const s=Math.min(W,H)-20;return{x:(W-s)/2,y:(H-s)/2,s,k:s/3250}};
 function bigMap(v){G.map=v;release()}
 function drawBigMap(){
   const b=mapBox(),P=(x,z)=>[b.x+b.s/2-(x-WEST)*b.k,b.y+b.s/2-(z-NORTH)*b.k];ctx.fillStyle='#0d0b1cf2';ctx.fillRect(0,0,W,H);
@@ -1654,7 +1679,7 @@ function drawHud(v){
   if(glError)text('مشكلة في الرسم: '+glError.slice(0,60),W/2,H*.5,12,'#ff8080');
   if(G.other&&!G.other.away){const p=project(G.other.x,3,G.other.z);if(p)text(friend||'صاحبك',p[0],p[1],14,'#ffc94d')}
   if(G.count>.6&&G.count<3.6)text(Math.ceil(G.count-.6)+'',cx,H*.42,90,'#ffc94d');
-  if(G.mode==='free')mosqueHud();
+  if(G.mode==='free'){mosqueHud();dubaiHud()}
   if(G.msgT>0)text(G.msg,cx,H*.3,G.msg.length>30?17:24,'#ffc94d');
 }
 const touches=new Map();
@@ -1843,7 +1868,7 @@ function mapApp(box,big){
   const draw=()=>paintMap(c.getContext('2d'),0,0,c.width,c.height,cx,cz,z);draw();
   c.onclick=e=>{const r=c.getBoundingClientRect(),a=(e.clientX-r.left)*c.width/r.width,b=(e.clientY-r.top)*c.height/r.height;
     G.way={x:cx-(a-c.width/2)/z,z:cz-(b-c.height/2)/z};G.gpsT=0;gpsStep(0);say('المسار جاهز — اتبع السهم الأزرق',1.6);draw()};
-  tag(box,'button','pick','🗺 كل الخريطة / قريب',()=>{whole=!whole;z=whole?c.height/2950:k;cx=whole?WEST:f.x;cz=whole?NORTH:f.z;draw()});
+  tag(box,'button','pick','🗺 كل الخريطة / قريب',()=>{whole=!whole;z=whole?c.height/3250:k;cx=whole?WEST:f.x;cz=whole?NORTH:f.z;draw()});
   const to=tag(box,'div','places');for(const p of [...EXTRA,...PLACES])
     tag(to,'button','',p.icon+' '+p.name,()=>{G.way={x:p.x,z:p.open||!p.id?p.z:p.z0-4};G.gpsT=0;gpsStep(0);say('المسار لـ '+p.name+' جاهز',1.6);draw()})}
 // ---- the screen in the car ----
