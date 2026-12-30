@@ -19,6 +19,12 @@ import android.os.Bundle;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.TextView;
+import android.view.Gravity;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -29,6 +35,7 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
     private static final UUID ID = UUID.fromString("7a1c9f30-4b52-4d8e-9a57-2f6d1c0b8e11");
     private static final int RATE = 8000;
+    private static final String PAGE = "https://appassets.local/index.html";
     private WebView web;
     private BluetoothServerSocket server;
     private BluetoothSocket socket;
@@ -97,7 +104,32 @@ public class MainActivity extends Activity {
         sounds = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         sounds.setOnLoadCompleteListener((pool, id, status) -> { if (status == 0) loaded.add(id); });
-        String html = asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
+        // the page is far too big to hand over as one string, so the WebView asks for it and we stream it
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!PAGE.equals(request.getUrl().toString())) return null;
+                return new WebResourceResponse("text/html", "utf-8", new ByteArrayInputStream(page().getBytes(StandardCharsets.UTF_8)));
+            }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                TextView sorry = new TextView(MainActivity.this);
+                sorry.setText("اللعبة وقفت لأن ذاكرة التلفون ما كفت.\nاقفل التطبيقات التانية وافتحها تاني.");
+                sorry.setTextColor(0xFFFFFFFF);
+                sorry.setTextSize(18);
+                sorry.setGravity(Gravity.CENTER);
+                sorry.setBackgroundColor(0xFF0E0A26);
+                setContentView(sorry);
+                return true;
+            }
+        });
+        web.loadUrl(PAGE);
+        web.setBackgroundColor(0xFF0E0A26);
+        getWindow().setStatusBarColor(0xFF0E0A26);
+        getWindow().setNavigationBarColor(0xFF0B0820);
+        setContentView(web);
+    }
+
+    private String page() {
+        return asset("index.html").replace("/*MQTT*/", asset("mqtt.min.js")).replace("/*GAME*/", asset("game.js")).replace("/*RUN*/", asset("run.js"))
                 .replace("/*CLEAVER*/", Base64.encodeToString(bytes("cleaver.bin"), Base64.NO_WRAP))
                 .replace("/*BLADE*/", Base64.encodeToString(bytes("blade.bin"), Base64.NO_WRAP))
                 .replace("/*PALADIN*/", Base64.encodeToString(bytes("paladin.bin"), Base64.NO_WRAP))
@@ -113,11 +145,6 @@ public class MainActivity extends Activity {
                 .replace("/*CARM*/", Base64.encodeToString(bytes("car_midnight.bin"), Base64.NO_WRAP))
                 .replace("/*WORLD*/", asset("world.json"))
                 .replace("/*DUBAI*/", asset("dubai.json"));
-        web.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "utf-8", null);
-        web.setBackgroundColor(0xFF0E0A26);
-        getWindow().setStatusBarColor(0xFF0E0A26);
-        getWindow().setNavigationBarColor(0xFF0B0820);
-        setContentView(web);
     }
 
     private String asset(String name) {
