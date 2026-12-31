@@ -27,6 +27,7 @@ h2{font-size:1.05rem;margin:0 0 10px;color:var(--gold);text-align:right}
 .games button{padding:18px 8px;border:3px solid transparent;border-radius:22px}
 .games button b{display:block;font-size:2.2rem;line-height:1.4}
 .games small{display:block;opacity:.7;font-weight:400}.games svg{width:76px;height:76px;display:block;margin:0 auto 6px;filter:drop-shadow(0 4px 6px #0008)}.games b{font-size:1.05rem!important}
+.games button[data-g=ball]{grid-column:1/-1;background:linear-gradient(#35c060,#0f6a34)}
 .games button[data-g=race]{grid-column:1/-1;background:linear-gradient(#ff5f9e,#6a2bc0)}
 body.g-race{background:radial-gradient(circle at 50% 0,#e8798c,#4a2472 55%,#140a2e) fixed}
 #race{position:fixed;inset:0;touch-action:none;background:linear-gradient(#23185a 0,#7a3b8f 25%,#e8798c 44%,#e8798c 100%)}#racecv,#racehud{position:absolute;top:0;left:0;display:block}
@@ -58,6 +59,7 @@ body.g-race{background:radial-gradient(circle at 50% 0,#e8798c,#4a2472 55%,#140a
 .logo svg{width:150px;height:150px;filter:drop-shadow(0 10px 18px #000a)}#gametitle{margin:10px 0 18px;font-size:2rem;color:var(--gold)}
 body.in header,body.in nav{display:none}body.in main{padding-bottom:20px}
 body.g-run{background:radial-gradient(circle at 50% 0,#1767b8,#0b2447 60%,#061226) fixed}
+body.g-ball{background:radial-gradient(circle at 50% 0,#35a050,#0f4a26 60%,#06200f) fixed}
 body.g-xo{background:radial-gradient(circle at 50% 0,#8a2d6b,#3a1f5c 60%,#170b2b) fixed}
 body.g-c4{background:radial-gradient(circle at 50% 0,#2f7be8,#123a86 60%,#08163a) fixed}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b0820;border-top:1px solid var(--line)}
@@ -100,20 +102,24 @@ nav button.sel{color:var(--gold);background:#ffffff12}
   <header><div id="avatar">؟</div><div id="hello"></div></header>
   <main>
     <section id="tab-play">
-      <select id="pick" hidden><option value="xo">XO</option><option value="race">سباق</option><option value="c4">أربعة في صف</option></select>
+      <select id="pick" hidden><option value="xo">XO</option><option value="race">سباق</option><option value="c4">أربعة في صف</option><option value="ball">كورة</option></select>
       <div id="hub"><h2>🎮 مكتبة الألعاب</h2><div class="games">
+        <button data-g="ball"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f8a3a"/><path d="M50 6v88M6 50h88" stroke="#ffffff30" stroke-width="3"/><circle cx="50" cy="50" r="30" fill="#fff"/><path d="M50 37l12 9-5 14H43l-5-14z" fill="#14171f"/><path d="M50 37V21M62 46l15-5M57 60l10 13M43 60L33 73M38 46l-15-5" stroke="#14171f" stroke-width="4"/></svg><b>كورة الصحاب</b></button>
         <button data-g="run"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1767b8"/><path d="M50 14v12" stroke="#bfe9ff" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#ffc94d"/><rect x="22" y="26" width="56" height="44" rx="14" fill="#bfe9ff"/><circle cx="38" cy="47" r="8" fill="#0b3b66"/><circle cx="62" cy="47" r="8" fill="#0b3b66"/><rect x="30" y="74" width="40" height="14" rx="6" fill="#ffc94d"/></svg><b>صيد الأورك</b><small>لاعب واحد</small></button>
         <button data-g="race"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#2a1250"/><circle cx="50" cy="44" r="30" fill="#ff7a59"/><path d="M14 66l12-16h16l10-10h20l8 14 8 4v10z" fill="#35c8ff"/><circle cx="32" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><circle cx="72" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><path d="M6 80h40M14 89h60" stroke="#ff2fd0" stroke-width="4" stroke-linecap="round"/></svg><b>مدينة الصحاب</b><small>عالم مفتوح • عربيات • مهمات</small></button>
         <button data-g="xo"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#3a1f5c"/><path d="M17 33l30 34M47 33L17 67" stroke="#ff7a59" stroke-width="10" stroke-linecap="round"/><circle cx="71" cy="50" r="16" fill="none" stroke="#4dd4ff" stroke-width="10"/></svg><b>XO</b><small>لاعبين</small></button>
         <button data-g="c4"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg><b>أربعة في صف</b><small>لاعبين</small></button>
       </div></div>
       <div id="modes" hidden><div class="row"><button id="toHub">➜ الرئيسية</button></div>
+        <div id="logo-ball" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f8a3a"/><path d="M50 6v88M6 50h88" stroke="#ffffff30" stroke-width="3"/><circle cx="50" cy="50" r="30" fill="#fff"/><path d="M50 37l12 9-5 14H43l-5-14z" fill="#14171f"/><path d="M50 37V21M62 46l15-5M57 60l10 13M43 60L33 73M38 46l-15-5" stroke="#14171f" stroke-width="4"/></svg></div>
         <div id="logo-run" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1767b8"/><path d="M50 14v12" stroke="#bfe9ff" stroke-width="5"/><circle cx="50" cy="14" r="6" fill="#ffc94d"/><rect x="22" y="26" width="56" height="44" rx="14" fill="#bfe9ff"/><circle cx="38" cy="47" r="8" fill="#0b3b66"/><circle cx="62" cy="47" r="8" fill="#0b3b66"/><rect x="30" y="74" width="40" height="14" rx="6" fill="#ffc94d"/></svg></div>
         <div id="logo-race" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#2a1250"/><circle cx="50" cy="44" r="30" fill="#ff7a59"/><path d="M14 66l12-16h16l10-10h20l8 14 8 4v10z" fill="#35c8ff"/><circle cx="32" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><circle cx="72" cy="70" r="9" fill="#111" stroke="#fff" stroke-width="3"/><path d="M6 80h40M14 89h60" stroke="#ff2fd0" stroke-width="4" stroke-linecap="round"/></svg></div>
         <div id="logo-xo" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#3a1f5c"/><path d="M17 33l30 34M47 33L17 67" stroke="#ff7a59" stroke-width="10" stroke-linecap="round"/><circle cx="71" cy="50" r="16" fill="none" stroke="#4dd4ff" stroke-width="10"/></svg></div>
         <div id="logo-c4" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg></div>
         <h1 id="gametitle"></h1>
         <div id="runmenu" class="panel" hidden><p id="runinfo"></p><div class="row wide"><button id="runplay" class="gold">▶ ابدأ المعركة</button></div></div>
+        <div id="ballmenu" class="panel" hidden><h2>⚽ ضد الكمبيوتر</h2><div class="chips" id="balllevel"></div><div class="chips" id="ballhalf" style="margin-top:8px"></div><div class="chips" id="ballnight" style="margin-top:8px"></div>
+          <div class="row wide" style="margin-top:12px"><button id="ballplay" class="gold">▶ ابدأ المباراة</button></div></div>
         <div id="racemenu" class="panel" hidden><h2>🏙️ مدينة الصحاب</h2><p id="raceinfo"></p>
           <div class="row wide"><button id="raceplay" class="gold">▶ ادخل المدينة</button></div><p style="font-size:10px;opacity:.55;margin:4px 0;direction:ltr">Village models: "Small-Town Main Street" &amp; "Country Village Lane" by vinish.dev, CC BY 4.0</p></div>
         <div id="duo">

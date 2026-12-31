@@ -580,10 +580,11 @@ function landsPass(f){for(const L of LANDS)if(Math.hypot(f.x-L.x,f.z-L.z)<460){L
 const PEOPLE={};for(const id of ['man','man_lo','elf','exp','exp_lo']){const m=WORLD[id];PEOPLE[id]={n:m.n,h:m.h,p:new Int16Array(bytes_(m.p)),c:new Uint8Array(bytes_(m.c)),t:new Uint16Array(bytes_(m.t)),j:new Uint8Array(bytes_(m.j)),w:new Uint8Array(bytes_(m.w))}}
 const ANIMS={};for(const k in WORLD.anims)ANIMS[k]=new Float32Array(bytes_(WORLD.anims[k]));
 const poses=new Map();
+const KITS={k0:['#e0182e','#f4f4f4'],k1:['#1558e0','#10163a'],g0:['#ffd400','#141414'],g1:['#10c060','#141414']}; // football shirts and trousers
 function personMesh(id,anim,frame,outfit){
   const key=id+anim+frame+'/'+outfit;let mesh=poses.get(key);if(mesh)return mesh;
   const m=PEOPLE[id],M=ANIMS[anim],base=frame*24*12,pos=new Float32Array(m.n*3),nor=new Float32Array(m.n*3),col=new Float32Array(m.n*3);
-  const fit=outfit==='cop'?['#1c3f94','#141a30']:outfit==='gang'?['#6a1060','#14101a']:outfit&&OUTFITS[outfit],shirt=fit&&hex(fit[0]),pants=fit&&hex(fit[1]);
+  const fit=KITS[outfit]||(outfit==='cop'?['#1c3f94','#141a30']:outfit==='gang'?['#6a1060','#14101a']:outfit&&OUTFITS[outfit]),shirt=fit&&hex(fit[0]),pants=fit&&hex(fit[1]);
   for(let v=0;v<m.n;v++){const x=m.p[v*3]/1000,y=m.p[v*3+1]/1000,z=m.p[v*3+2]/1000;let X=0,Y=0,Z=0;
     for(let k=0;k<4;k++){const w=m.w[v*4+k]/255;if(!w)continue;const o=base+m.j[v*4+k]*12;
       X+=w*(M[o]*x+M[o+1]*y+M[o+2]*z+M[o+3]);Y+=w*(M[o+4]*x+M[o+5]*y+M[o+6]*z+M[o+7]);Z+=w*(M[o+8]*x+M[o+9]*y+M[o+10]*z+M[o+11])}
@@ -2048,4 +2049,5 @@ const back=window.appBack;window.appBack=()=>{
 };
 window.raceMenu=()=>{R('raceinfo').textContent='🪙 '+prof.coins+' • انتصارات '+prof.wins};
 window.raceState=()=>G;window.raceStep=dt=>{if(G)update(dt)};window.raceDo={act,invite,input,job,visit:visit,city,PLACES,homes,go,garage,panel,at,prof,choose,setGear,steering,enter:enterExit,wanted,visit,phone,map:bigMap};window.raceSounds=SOUNDS;
+/*SOCCER*/
 })();
