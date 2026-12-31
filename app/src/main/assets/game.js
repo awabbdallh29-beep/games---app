@@ -217,5 +217,5 @@ games.forEach(b=>b.onclick=()=>openGame(b.dataset.g));
 $('cancel').onclick=reset;
 function appBack(){if(mode)reset();else if($('tab-play').hidden)openTab('play');else if(!$('modes').hidden)showHub(true);else App.exit()}
 $('raceplay').onclick=()=>window.raceStart();
-$('ballplay').onclick=()=>window.ballStart();
+$('ballplay').onclick=()=>window.ballClub();
 $('soundtest').onclick=()=>beep([523,659,784,1047,784,1047]);

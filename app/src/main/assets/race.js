@@ -580,9 +580,11 @@ function landsPass(f){for(const L of LANDS)if(Math.hypot(f.x-L.x,f.z-L.z)<460){L
 const PEOPLE={};for(const id of ['man','man_lo','elf','exp','exp_lo']){const m=WORLD[id];PEOPLE[id]={n:m.n,h:m.h,p:new Int16Array(bytes_(m.p)),c:new Uint8Array(bytes_(m.c)),t:new Uint16Array(bytes_(m.t)),j:new Uint8Array(bytes_(m.j)),w:new Uint8Array(bytes_(m.w))}}
 const ANIMS={};for(const k in WORLD.anims)ANIMS[k]=new Float32Array(bytes_(WORLD.anims[k]));
 const poses=new Map();
+const SKIN=[[1.12,1.1,1.08],[.94,.86,.8],[.7,.58,.5],[.46,.36,.3]];
 const KITS={k0:['#e0182e','#f4f4f4'],k1:['#1558e0','#10163a'],g0:['#ffd400','#141414'],g1:['#10c060','#141414']}; // football shirts and trousers
 function personMesh(id,anim,frame,outfit){
   const key=id+anim+frame+'/'+outfit;let mesh=poses.get(key);if(mesh)return mesh;
+  let skin=null;const tone=typeof outfit==='string'&&/^([kg][01])s(\d)$/.exec(outfit);if(tone){outfit=tone[1];skin=SKIN[tone[2]]}
   const m=PEOPLE[id],M=ANIMS[anim],base=frame*24*12,pos=new Float32Array(m.n*3),nor=new Float32Array(m.n*3),col=new Float32Array(m.n*3);
   const fit=KITS[outfit]||(outfit==='cop'?['#1c3f94','#141a30']:outfit==='gang'?['#6a1060','#14101a']:outfit&&OUTFITS[outfit]),shirt=fit&&hex(fit[0]),pants=fit&&hex(fit[1]);
   for(let v=0;v<m.n;v++){const x=m.p[v*3]/1000,y=m.p[v*3+1]/1000,z=m.p[v*3+2]/1000;let X=0,Y=0,Z=0;
@@ -593,6 +595,7 @@ function personMesh(id,anim,frame,outfit){
     if(shirt){const lum=(r+g+b)/3,grey=Math.max(r,g,b)-Math.min(r,g,b)<.09;
       if(y>.95&&y<1.52&&grey&&lum<.55){const s=clamp(lum/.33,.35,1.35);r=shirt[0]*s;g=shirt[1]*s;b=shirt[2]*s}
       else if(y>.12&&y<.98&&b>=r&&lum<.4){const s=clamp(lum/.18,.45,1.5);r=pants[0]*s;g=pants[1]*s;b=pants[2]*s}}
+    if(skin&&r>.3&&r>g*1.12&&g>=b*.98&&r-b>.1){r=Math.min(1,r*skin[0]);g=Math.min(1,g*skin[1]);b=Math.min(1,b*skin[2])}
     col[v*3]=r;col[v*3+1]=g;col[v*3+2]=b}
   const T_=m.t;
   for(let t=0;t<T_.length;t+=3){const a=T_[t]*3,b=T_[t+1]*3,c=T_[t+2]*3,ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];
@@ -601,7 +604,7 @@ function personMesh(id,anim,frame,outfit){
   for(let k=0,o=0;k<T_.length;k++){const i=T_[k]*3,l=Math.hypot(nor[i],nor[i+1],nor[i+2])||1;
     d[o++]=pos[i];d[o++]=pos[i+1];d[o++]=pos[i+2];d[o++]=nor[i]/l;d[o++]=nor[i+1]/l;d[o++]=nor[i+2]/l;d[o++]=col[i];d[o++]=col[i+1];d[o++]=col[i+2];d[o++]=0}
   mesh=buffer(d);poses.set(key,mesh);
-  if(poses.size>420){const old=poses.keys().next().value;gl.deleteBuffer(poses.get(old).b);poses.delete(old)}
+  if(poses.size>520){const old=poses.keys().next().value;gl.deleteBuffer(poses.get(old).b);poses.delete(old)}
   return mesh}
 function cycle(p){ // which step of the walk or run they are at
   const v=p.flee>0?6:p.moving===undefined?p.speed||1.6:p.moving;if(!(v>0))return['idle',0];

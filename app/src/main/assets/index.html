@@ -92,6 +92,33 @@ nav button.sel{color:var(--gold);background:#ffffff12}
 #runend .panel{width:100%;max-width:340px;background:#2a1f66}#runend h2{text-align:center;font-size:1.6rem}#runend button{display:block;width:100%;margin:10px 0}
 .ctrl{direction:ltr}.ph .app{font-size:8px;white-space:nowrap;letter-spacing:0}
 .surahs[hidden]{display:none!important}.go_{background:#1f8a5a!important}
+#club{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;direction:rtl;color:#fff;padding:8px 10px;box-sizing:border-box}
+#club[hidden]{display:none}
+#club button{margin:0;font-family:inherit}
+.cbar{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:36px}
+.cbar button{width:auto;padding:6px 14px;font-size:13px;background:#0b1430d0;border:1px solid #ffffff30;border-radius:10px;color:#fff}
+.ccoins{background:#0b1430d0;border:1px solid #ffd86a80;color:#ffd86a;border-radius:10px;padding:6px 14px;font-weight:bold}
+.cnote{align-self:flex-start;max-width:62%;background:#0b1430e8;border:1px solid #ffd86a;border-radius:10px;padding:6px 12px;margin-top:6px;font-size:13px;white-space:pre-line}
+.cbody{flex:1;min-height:0;overflow-y:auto;margin-top:8px;width:66%;align-self:flex-start;background:#0b1430d8;border-radius:14px;padding:10px;box-sizing:border-box}
+.cbody h2{margin:4px 0 8px;font-size:17px;color:#ffd86a}
+.cbody p{margin:4px 0 10px;font-size:13px;color:#cfd8ff}
+.cbody.narrow{width:58%}
+.cbody input{display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px;border-radius:10px;border:0;font-size:16px}
+#club .big{display:block;width:100%;margin-top:10px;padding:11px;font-size:16px}
+#club .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cbody.tiles{background:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(68px,1fr);gap:8px;width:68%}
+#club .tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:2px;padding:6px 12px;border-radius:14px;border:1px solid #ffffff28;line-height:1.25;background:linear-gradient(150deg,#27336ee8,#0e1438e8);color:#fff;text-align:right}
+.tile i{font-style:normal;font-size:19px}.tile b{font-size:15px}.tile span{font-size:11px;color:#b9c4f0}
+#club .tile.wide{grid-column:span 2;background:linear-gradient(150deg,#1f9e55e8,#0b4a2ce8)}
+#club .tile.gold2{background:linear-gradient(150deg,#b8860be8,#5a3a06e8)}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;margin-bottom:10px}
+#club .pcard{display:block;background:linear-gradient(160deg,#3a2a78,#141a40);border:2px solid #ffffff20;border-radius:10px;padding:6px;color:#fff;text-align:center}
+#club .pcard.sel{border-color:#ffd86a;background:linear-gradient(160deg,#7a5a10,#2a1e06)}
+.ptop{display:flex;justify-content:space-between;align-items:center}.ptop b{font-size:19px;color:#ffd86a}.ptop span{font-size:11px;color:#9fd8ff}
+.pname{font-size:13px;font-weight:bold;margin:2px 0}.pstats{font-size:9.5px;color:#c6cdf0}.pextra{font-size:12px;color:#8dffb0;margin-top:3px}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#ffffff10;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px}
+.crow.now{outline:2px solid #ffd86a}
+#club .crow button{width:auto;padding:6px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -118,8 +145,7 @@ nav button.sel{color:var(--gold);background:#ffffff12}
         <div id="logo-c4" class="logo" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#1f5fd1"/><circle cx="17" cy="28" r="9" fill="#0e2a66"/><circle cx="39" cy="28" r="9" fill="#0e2a66"/><circle cx="61" cy="28" r="9" fill="#0e2a66"/><circle cx="83" cy="28" r="9" fill="#ff5a3c"/><circle cx="17" cy="50" r="9" fill="#0e2a66"/><circle cx="39" cy="50" r="9" fill="#0e2a66"/><circle cx="61" cy="50" r="9" fill="#ff5a3c"/><circle cx="83" cy="50" r="9" fill="#0e2a66"/><circle cx="17" cy="72" r="9" fill="#ffd23f"/><circle cx="39" cy="72" r="9" fill="#ff5a3c"/><circle cx="61" cy="72" r="9" fill="#ffd23f"/><circle cx="83" cy="72" r="9" fill="#ffd23f"/></svg></div>
         <h1 id="gametitle"></h1>
         <div id="runmenu" class="panel" hidden><p id="runinfo"></p><div class="row wide"><button id="runplay" class="gold">▶ ابدأ المعركة</button></div></div>
-        <div id="ballmenu" class="panel" hidden><h2>⚽ ضد الكمبيوتر</h2><div class="chips" id="balllevel"></div><div class="chips" id="ballhalf" style="margin-top:8px"></div><div class="chips" id="ballnight" style="margin-top:8px"></div>
-          <div class="row wide" style="margin-top:12px"><button id="ballplay" class="gold">▶ ابدأ المباراة</button></div></div>
+        <div id="ballmenu" class="panel" hidden><h2>⚽ نادي الكورة</h2><div class="row wide"><button id="ballplay" class="gold">🏟️ ادخل النادي</button></div></div>
         <div id="racemenu" class="panel" hidden><h2>🏙️ مدينة الصحاب</h2><p id="raceinfo"></p>
           <div class="row wide"><button id="raceplay" class="gold">▶ ادخل المدينة</button></div><p style="font-size:10px;opacity:.55;margin:4px 0;direction:ltr">Village models: "Small-Town Main Street" &amp; "Country Village Lane" by vinish.dev, CC BY 4.0</p></div>
         <div id="duo">
@@ -183,5 +209,8 @@ nav button.sel{color:var(--gold);background:#ffffff12}
 <script>window.DUBAIB=/*DUBAI*/</script>
 <script>window.CARBIN={traffic:"/*CART*/",velocity:"/*CARV*/",apex:"/*CARA*/",crimson:"/*CARC*/",midnight:"/*CARM*/"}</script>
 <script>/*RACE*/</script>
+<div id="club" hidden></div>
+<script>window.STADB=/*STADIUM*/</script>
+<script>/*CLUB*/</script>
 </body>
 </html>
