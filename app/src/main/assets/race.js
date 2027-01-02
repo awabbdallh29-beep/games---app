@@ -22,7 +22,7 @@ const TINTS=[['#5a7890','شفاف'],['#27384a','خفيف'],['#0c1018','غامق'
 const NEONS=['','#35f4ff','#ff2fd0','#7dff3a','#ffb21e','#ff2a4a','#8a5cff','#ffffff'];
 const PARTS={engine:['🔧 الموتور',250],turbo:['🌀 التيربو',300],tires:['🛞 الكفرات',200],brakes:['🛑 الفرامل',150],nitro:['🔥 النيترو',200],weight:['🪶 تخفيف الوزن',250]};
 
-let prof=Object.assign({coins:0,car:'velocity',own:['velocity'],looks:{},parts:{},wins:0,gear:'auto',time:'sunset',cam:0,best:{},steer:'buttons',sens:1,outfit:0,guns:[1],ammo:{},jobs:0},load('race',{}));
+let prof=Object.assign({coins:0,car:'velocity',own:['velocity'],looks:{},parts:{},wins:0,gear:'auto',time:'sunset',blur:'on',cam:0,best:{},steer:'buttons',sens:1,outfit:0,guns:[1],ammo:{},jobs:0},load('race',{}));
 if(!prof.v18){prof.v18=1;prof.steer='buttons'}
 prof.gear='auto';
 if(!prof.v19){prof.v19=1;prof.radio=false;prof.clock=150;prof.cam=0;prof.log=[]}
@@ -180,23 +180,23 @@ function hum(name,vol,rate=1){let l=loops[name];if(!l){if(vol<=0)return;l=loops[
 function quiet(){for(const k in loops)loops[k]?.stop();loops={}}
 
 // ---- 3D ----
-const VS=`attribute vec3 p,n,c;attribute float e;uniform mat4 vp,model;uniform vec3 eye;uniform float flat_,shine;uniform mediump float lit,design;uniform vec3 sun,paint;varying vec4 loc;
+const VS=`attribute vec3 p,n,c;attribute float e;uniform mat4 vp,model;uniform vec3 eye;uniform float flat_;uniform mediump float shine,lit,design;uniform mediump vec3 sky,ldir;uniform vec3 sun,paint;varying vec4 loc;
 varying vec3 wpos,wn;varying float win;
 varying vec4 col;varying vec3 away;
 void main(){vec4 w=model*vec4(p,1.);away=w.xyz-eye;gl_Position=vp*w;
 loc=vec4(p,0.);win=0.;wpos=w.xyz;wn=vec3(0.,1.,0.);if(flat_>.5){col=vec4(c,e);return;}
 vec3 base=c;if(design>0.&&distance(c,paint)<.02)loc.w=1.;
-vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;wn=nn;if(e>.39&&e<.41)win=1.;if(e>.41&&e<.43)win=2.;vec3 L=normalize(vec3(-.45,.75,.35));
-vec3 col3=base*(.42+.62*max(dot(nn,L),0.)+.14*max(nn.y,0.))*sun;
-float spec=pow(max(dot(nn,normalize(L+v)),0.),28.)*shine, rim=pow(1.-max(dot(nn,v),0.),3.)*shine;
-col3+=vec3(1.,.93,.85)*spec*.7+vec3(.9,.45,.6)*rim*.3;
-col=vec4(mix(col3,c,e*(.35+.65*lit)),1.);}`;
+vec3 nn=normalize(mat3(model)*n),v=normalize(eye-w.xyz);if(dot(nn,v)<0.)nn=-nn;wn=nn;float ee=e;if(e>.39&&e<.41)win=1.;if(e>.41&&e<.43)win=2.;if(e>.44&&e<.46){win=3.;ee=0.;}
+// soft light from the whole sky above and the ground below, plus the sun or the moon
+vec3 amb=mix(vec3(.44,.40,.37),vec3(.39)+sky*.23,nn.y*.5+.5);
+vec3 col3=base*(amb+.64*max(dot(nn,ldir),0.)+.1*max(nn.y,0.))*sun;
+col=vec4(mix(col3,c,ee*(.35+.65*lit)),1.);}`;
 const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec3 sky,stripe;uniform mediump float design,lit;uniform float fog;varying vec4 loc;varying vec4 col;varying vec3 away;varying vec3 wpos,wn;varying float win;
+uniform mediump vec3 sky,ldir;uniform vec3 stripe,zen;uniform mediump float design,lit,shine;uniform float fog;varying vec4 loc;varying vec4 col;varying vec3 away;varying vec3 wpos,wn;varying float win;
 float rnd_(vec3 c){return fract(sin(dot(c,vec3(12.99,78.23,37.72)))*4375.85);}
 // what you see through a window: a furnished room with its lamp on
 vec3 room(){vec3 d=normalize(away);bool ax=abs(wn.x)>abs(wn.z);
@@ -225,6 +225,16 @@ float u=abs(wn.x)>abs(wn.z)?wpos.z:wpos.x;if(mod(u,1.6)<.07)rgb*=.45;}
 if(loc.w>.99){float x=abs(loc.x),y=loc.y;bool on_=false;
 if(design<1.5)on_=x>.12&&x<.38;else if(design<2.5)on_=x<.34;else if(design<3.5)on_=y>.42&&y<.56&&x>.6;else on_=y>.86;
 if(on_)rgb=stripe*(.25+dot(col.rgb,vec3(.5,.5,.5)));}
+// car paint under a clear coat, and glass: they mirror the sky, and the street lamps at night
+if(shine>0.){vec3 v=-normalize(away),q=normalize(wn);if(dot(q,v)<0.)q=-q;vec3 r=reflect(-v,q);
+vec3 env=r.y>0.?mix(sky*1.12+.06,zen,sqrt(r.y)):mix(sky*.5,vec3(.1,.09,.09),min(1.,-r.y*3.));
+env+=lit*vec3(1.,.78,.42)*.8*smoothstep(.9,1.,sin(r.x*9.+wpos.x*.35)*sin(r.z*9.+wpos.z*.35))*step(.02,r.y)*(1.-step(.45,r.y));
+float f=pow(1.-max(dot(q,v),0.),4.),k=win>2.5?.34+.55*f:.07+.55*f,h=max(dot(r,ldir),0.);
+rgb=mix(rgb,env,k*shine)+mix(vec3(1.,.93,.8),vec3(.7,.75,1.),lit)*(pow(h,90.)*(1.-.5*lit)+pow(h,14.)*.12)*shine;}
+// tone mapping: soft highlights, night shadows that you can still read, a little more colour
+rgb=min(rgb,vec3(.74))+(1.-exp(-max(rgb-.74,vec3(0.))*3.6))*.26;
+rgb+=lit*.028*(1.-rgb);
+rgb=mix(vec3(dot(rgb,vec3(.3,.59,.11))),rgb,1.1);
 gl_FragColor=vec4(mix(rgb,sky,fog*clamp((length(away*.01)*100.-70.)/170.,0.,1.)),col.a);}`;
 let glError='';
 const cv=R('racecv'),hud=R('racehud'),ctx=hud.getContext('2d');
@@ -237,7 +247,7 @@ function setup(){
   for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
   gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){glError=gl.getProgramInfoLog(prog)||'link';console.error('link '+glError)}gl.useProgram(prog);
-  U={};for(const n of ['vp','model','eye','sky','flat_','shine','lit','sun','design','paint','stripe','fog'])U[n]=gl.getUniformLocation(prog,n);
+  U={};for(const n of ['vp','model','eye','sky','flat_','shine','lit','sun','design','paint','stripe','fog','zen','ldir'])U[n]=gl.getUniformLocation(prog,n);
   A=['p','n','c','e'].map(n=>gl.getAttribLocation(prog,n));
   gl.enable(gl.DEPTH_TEST);dyn=gl.createBuffer();
   buildWorld();
@@ -263,11 +273,20 @@ const SKY_KEYS=[[0,'#05030f','#1d1a44',[.62,.66,.92],1],[5,'#0b0a24','#2a2350',[
 function skyState(){
   if(prof.time!=='auto')return SKIES[prof.time];const h=hourNow();let i=1;while(i<SKY_KEYS.length-1&&SKY_KEYS[i][0]<h)i++;
   const a=SKY_KEYS[i-1],b=SKY_KEYS[i],t=clamp((h-a[0])/(b[0]-a[0]),0,1),col=k=>'#'+hex(a[k]).map((v,j)=>Math.round(lerp(v,hex(b[k])[j],t)*255).toString(16).padStart(2,'0')).join('');
-  const sky=col(2);return{sky,css:'linear-gradient('+col(1)+' 0,'+sky+' 46%)',sun:a[3].map((v,j)=>lerp(v,b[3][j],t)),lit:lerp(a[4],b[4],t)}}
+  const sky=col(2);const top=col(1);return{sky,top,css:'linear-gradient('+top+' 0,'+sky+' 46%)',sun:a[3].map((v,j)=>lerp(v,b[3][j],t)),lit:lerp(a[4],b[4],t)}}
 // ---- world mesh ----
-const SKIES={sunset:{sky:'#e8a07c',css:'linear-gradient(#3a4a8a 0,#b06a8a 25%,#e8a07c 44%)',sun:[1,.95,.9],lit:.55},
-  day:{sky:'#a9d8f5',css:'linear-gradient(#3f8fe0 0,#a9d8f5 45%)',sun:[1.12,1.12,1.08],lit:0},
-  night:{sky:'#161233',css:'linear-gradient(#05030f 0,#161233 45%)',sun:[.5,.54,.8],lit:1}};
+const SKIES={sunset:{top:'#3a4a8a',sky:'#e8a07c',css:'linear-gradient(#3a4a8a 0,#b06a8a 25%,#e8a07c 44%)',sun:[1,.95,.9],lit:.55},
+  day:{top:'#3f8fe0',sky:'#a9d8f5',css:'linear-gradient(#3f8fe0 0,#a9d8f5 45%)',sun:[1.12,1.12,1.08],lit:0},
+  night:{top:'#05030f',sky:'#161233',css:'linear-gradient(#05030f 0,#161233 45%)',sun:[.5,.54,.8],lit:1}};
+// a box with its edges shaved off and the light rolling round them
+function bevel(P,h,b){ // P(x,y,z,nx,ny,nz) adds one corner; h: half sizes
+  const pt=(s,a)=>{const v=[0,1,2].map(i=>s[i]*(i===a?h[i]:h[i]-b)),n=[0,0,0];n[a]=s[a];return()=>P(...v,...n)};
+  const tri=(a,c,d)=>{a();c();d()},quad=(a,c,d,e)=>{tri(a,c,d);tri(a,d,e)};
+  for(let a=0;a<3;a++){const u=(a+1)%3,w=(a+2)%3,S=(x,y,z)=>{const s=[0,0,0];s[a]=x;s[u]=y;s[w]=z;return s};
+    for(const k of [-1,1])quad(pt(S(k,-1,-1),a),pt(S(k,1,-1),a),pt(S(k,1,1),a),pt(S(k,-1,1),a)); // the face
+    for(const i of [-1,1])for(const j of [-1,1]){const s0=S(-1,i,j),s1=S(1,i,j);quad(pt(s0,u),pt(s1,u),pt(s1,w),pt(s0,w))}} // an edge
+  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1])tri(pt([x,y,z],0),pt([x,y,z],1),pt([x,y,z],2))}
+const bevelled=(w,h,l)=>Math.min(w,h,l)>=.09&&Math.max(w,h,l)<=4;
 function builder(){
   const d=[];
   const tri=(a,b,c,col,e=0)=>{const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
@@ -276,6 +295,7 @@ function builder(){
   const quad=(a,b,c,e2,col,e)=>{tri(a,b,c,col,e);tri(a,c,e2,col,e)};
   const box=(x,y,z,w,h,l,col,e=0,yaw=0)=>{const c=Math.cos(yaw),s=Math.sin(yaw),P=(i,j,k)=>[x+c*i*w/2+s*k*l/2,y+j*h,z-s*i*w/2+c*k*l/2];
     if(typeof col==='string')col=hex(col);
+    if(bevelled(w,h,l)){bevel((i,j,k,nx,ny,nz)=>d.push(x+c*i+s*k,y+h/2+j,z-s*i+c*k,c*nx+s*nz,ny,-s*nx+c*nz,col[0],col[1],col[2],e),[w/2,h/2,l/2],Math.min(w,h,l)*.2);return}
     quad(P(-1,1,-1),P(1,1,-1),P(1,1,1),P(-1,1,1),col,e);
     for(const [a,b] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]])quad(P(a[0],0,a[1]),P(b[0],0,b[1]),P(b[0],1,b[1]),P(a[0],1,a[1]),col,e)};
   const flat=(x0,z0,x1,z1,y,col,e)=>quad([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],typeof col==='string'?hex(col):col,e);
@@ -418,6 +438,8 @@ function clockHour(t){t=((t%DAY)+DAY)%DAY;return t<120?5+t/60:t<600?7+(t-120)/48
 function soft(x,y,z,rx,ry,r,u,col,al){const p=(a,k)=>[x+rx*r*Math.cos(a)*k,y+ry*u*Math.sin(a)*k,z];
   for(let i=0;i<10;i++){const a=i*.6283,b=a+.6283,P=(t)=>[x+rx[0]*Math.cos(t)*r+ry[0]*Math.sin(t)*u,y+rx[1]*Math.cos(t)*r+ry[1]*Math.sin(t)*u,z+rx[2]*Math.cos(t)*r+ry[2]*Math.sin(t)*u];
     V(x,y,z,col,al);V(...P(a),col,0);V(...P(b),col,0)}}
+const skyHour=()=>screen==='garage'?16:prof.time==='day'?12:prof.time==='night'?0:prof.time==='sunset'?17.8:hourNow();
+function sunDir(){const h=skyHour(),night=h<5.6||h>18.9,a=(night?clamp(((h-19+24)%24)/10,.05,.95):clamp((h-5.4)/13.6,.06,.94))*3.1416,d=[-Math.cos(a)*.93,Math.sin(a)*.6+.28,.36],l=Math.hypot(...d);return d.map(v=>v/l)}
 function skyPass(eye){
   const h=prof.time==='day'?12:prof.time==='night'?0:prof.time==='sunset'?18.3:hourNow(),night=h<5.6||h>18.9;
   const len=Math.hypot(vp[0],vp[4],vp[8])||1,ul=Math.hypot(vp[1],vp[5],vp[9])||1,right=[vp[0]/len,vp[4]/len,vp[8]/len],up=[vp[1]/ul,vp[5]/ul,vp[9]/ul];
@@ -434,12 +456,14 @@ function skyPass(eye){
   flush();gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.flat_,0);gl.uniform1f(U.fog,1);
 }
 const darkness=()=>skyState().lit;
+// the long reflection a lamp leaves on asphalt, stretched towards you
+function sheen(x,z,f,y,col,k){const dx=f.x-x,dz=f.z-z,d=Math.hypot(dx,dz);if(d<5||d>55)return;glowDisc(x+dx/d*6,z+dz/d*6,y,.45,6.5,Math.atan2(dx,dz),col,.3*k)}
 function lightsPass(f,list){
   const k=darkness();if(k<.3)return;
   const warm=[1,.8,.45];
   if(f.x>-EDGE-20&&inCity(f.x,f.z,-20))for(let i=Math.max(0,blockOf(f.x)-1);i<=Math.min(N-1,blockOf(f.x)+1);i++)for(let j=Math.max(0,blockOf(f.z)-1);j<=Math.min(N-1,blockOf(f.z)+1);j++){const B=city[i][j];
-    for(const u of [.25,.75])for(const z of [B.z0-.6,B.z1+.6]){const x=lerp(B.x0,B.x1,u);if(Math.hypot(x-f.x,z-f.z)<75)glowDisc(x,z,.32,5,5,0,warm,.4*k)}}
-  for(const [x,z] of LAMPS)if(Math.hypot(x-f.x,z-f.z)<90)glowDisc(x,z,.12,6,6,0,warm,.4*k);
+    for(const u of [.25,.75])for(const z of [B.z0-.6,B.z1+.6]){const x=lerp(B.x0,B.x1,u);if(Math.hypot(x-f.x,z-f.z)<75){glowDisc(x,z,.32,5,5,0,warm,.4*k);sheen(x,z,f,.33,warm,k)}}}
+  for(const [x,z] of LAMPS)if(Math.hypot(x-f.x,z-f.z)<90){glowDisc(x,z,.12,6,6,0,warm,.4*k);sheen(x,z,f,.13,warm,k)}
   for(const c of list)if(Math.hypot(c.x-f.x,c.z-f.z)<70&&(c.road!==undefined||c===G.me&&!G.foot||c.remote)){const y=floorAt(c.x,c.z)+.14;
     glowDisc(c.x+Math.sin(c.h)*7,c.z+Math.cos(c.h)*7,y,2.6,5.5,c.h,[1,.96,.8],.32*k);
     for(const q of [-.55,.55])hbox(chain(T(c.x,floorAt(c.x,c.z)+.62,c.z),RY(c.h),T(q,0,c.look.car==='bike'?.9:2.15)),.22,.12,.1,'#fff4c8',1)}
@@ -479,7 +503,7 @@ function rideStep(){
 function rideCamera(dt){
   const c=G.other;if(!G.cam)G.cam={a:c.h};G.cam.a+=angle(c.h-G.cam.a)*Math.min(1,dt*4);const s=Math.sin(G.cam.a),k=Math.cos(G.cam.a);let d=11;
   for(let i=0;i<6;i++){const p={x:c.x-s*d,z:c.z-k*d,vx:0,vz:0,h:0,drift:1},px=p.x,pz=p.z;collide(p,.3);if(Math.hypot(p.x-px,p.z-pz)<.05)break;d*=.82}
-  view([c.x-s*d,floorAt(c.x,c.z)+4.6,c.z-k*d],[c.x+s*4,floorAt(c.x,c.z)+.8,c.z+k*4],1.05);scene(G.cam.a,false);drawHud(Math.hypot(c.vx,c.vz))}
+  view([c.x-s*d,floorAt(c.x,c.z)+4.6,c.z-k*d],[c.x+s*4,floorAt(c.x,c.z)+.8,c.z+k*4],1.05);scene(G.cam.a,false);motionBlur(Math.hypot(c.vx,c.vz));drawHud(Math.hypot(c.vx,c.vz))}
 // ---- race invitations ----
 function invite(mode){
   if(mode==='free'||!link||!G?.other){go(mode);return}
@@ -683,7 +707,8 @@ function buildWorld(){
     b.flat(c-9,z,c+9,z+13,.29,p.id==='hospital'?'#dfe8ea':'#9a7a5a');
     b.box(c,.25,z+12.8,18,5,.4,wall);for(const s of [-1,1]){b.box(c+s*8.8,.25,z+6.5,.4,5,13,wall);b.box(c+s*6.5,.25,z+.2,5,1.1,.4,wall);
       b.box(c+s*6.5,4.2,z+.2,5,1.1,.4,wall);for(const k of [4.1,8.9])b.box(c+s*k,1.35,z+.2,.3,2.9,.4,dark)}
-    b.box(c,5.2,z-.1,18.4,1.3,.7,col,.35);b.box(c,4.6,z-1.1,9,.25,2.4,col);
+    b.box(c,5.2,z-.1,18.4,1.3,.7,col,.8);for(const y of [5.12,6.5])b.box(c,y,z-.5,18.6,.09,.12,'#fff2b0',1);
+    for(let k=0,x=c-4.2;k<9;k++){const ww=.45+((k*7)%3)*.18;b.box(x+ww/2,5.6,z-.5,ww,.5+((k*5)%2)*.22,.1,'#ffffff',1);x+=ww+.3}b.box(c,4.6,z-1.1,9,.25,2.4,col);
     b.box(c,.25,z+9.5,7,1.15,1,wood);b.box(c,1.4,z+9.5,7.3,.12,1.2,'#e8e0d0');
     if(p.id==='food'){for(const s of [-1,1])for(const k of [3,7]){b.box(c+s*5.8,.25,z+k,.2,.8,.2,dark);b.box(c+s*5.8,1.05,z+k,1.6,.12,1.6,wood);
         for(const q of [-1.25,1.25]){b.box(c+s*5.8+q,.25,z+k,.6,.55,.6,col);b.box(c+s*5.8+q*1.2,.8,z+k,.14,.75,.6,col)}
@@ -848,7 +873,7 @@ function carModel(l,shape){
   for(let t=0;t<count/3;t++){const f=faces[t],fl=Math.hypot(...f)||1;
     for(let k=0;k<3;k++){const i=t*3+k,code=q[i*4+3],col=code%16,g=code>>4;let x=0,y=0,z=0;
       for(const m of sum.get(keyOf(i))){const d=(m[0]*f[0]+m[1]*f[1]+m[2]*f[2])/(fl*(Math.hypot(...m)||1));if(d>.55){x+=m[0];y+=m[1];z+=m[2]}}
-      const n=Math.hypot(x,y,z)||1,p=pos(i),c=pal[col];out[g].push(p[0],p[1],p[2],x/n,y/n,z/n,c[0],c[1],c[2],GLOW[col])}}
+      const n=Math.hypot(x,y,z)||1,p=pos(i),c=pal[col];out[g].push(p[0],p[1],p[2],x/n,y/n,z/n,c[0],c[1],c[2],col===1?.45:GLOW[col])}}
   const track=[0,0,0,0,0];
   for(let g=1;g<5;g++){const d=out[g];let lo=1e9,hi=-1e9;for(let i=0;i<d.length;i+=10){lo=Math.min(lo,d[i]);hi=Math.max(hi,d[i])}track[g]=(lo+hi)/2||0}
   let top=0,tail=0,nose=0,hood=0;for(let i=0;i<out[0].length;i+=10){const x=out[0][i],y=out[0][i+1],z=out[0][i+2];if(z<tail)tail=z;if(z>nose)nose=z;if(z<-1.4)top=Math.max(top,y);if(Math.abs(x)<.3&&Math.abs(z-1.15)<.2)hood=Math.max(hood,y)}
@@ -860,20 +885,44 @@ function unit(col,e=0){const id=col+e;if(cubes[id])return cubes[id];const c=hex(
     for(const i of [0,1,2,0,2,3])d.push(f[i][0]/2,f[i][1]/2,f[i][2]/2,n[0],n[1],n[2],c[0],c[1],c[2],e);
   return cubes[id]=buffer(d)}
 const S=(x,y,z)=>new Float32Array([x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]);
+const rounds={};
+function round(w,h,l,col,e=0){const id=[w,h,l,col,e].join();if(rounds[id])return rounds[id];const c=hex(col),d=[];
+  bevel((...v)=>d.push(v[0],v[1],v[2],v[3],v[4],v[5],c[0],c[1],c[2],e),[w/2,h/2,l/2],Math.min(w,h,l)*.35);return rounds[id]=buffer(d)}
+// springs: the body leans in bends, dips under braking, and jolts over kerbs
+function suspend(c,floor){
+  const now=performance.now()/1000,q=c.sus;
+  if(!q||now-q.t>.3||Math.hypot(c.x-q.x,c.z-q.z)>6){c.sus={t:now,x:c.x,z:c.z,h:c.h,v:0,a:0,w:0,floor,p:0,dp:0,r:0,dr:0,y:0,dy:0,slow:0};return c.sus}
+  const dt=now-q.t;if(dt<.004)return q;
+  const v=((c.x-q.x)*Math.sin(c.h)+(c.z-q.z)*Math.cos(c.h))/dt,k=Math.min(1,dt*9);
+  q.a=lerp(q.a,clamp((v-q.v)/dt,-30,30),k);q.w=lerp(q.w,clamp(angle(c.h-q.h)/dt,-3,3),k);
+  if(Math.abs(floor-q.floor)>.07)q.dy+=clamp((floor-q.floor)*5,-1.2,1.2),q.dp+=clamp((q.floor-floor)*1.6,-.5,.5);
+  if(Math.abs(v)>6&&Math.random()<dt*7)q.dy+=rnd(-.16,.16)*Math.min(1,Math.abs(v)/30);
+  q.slow=q.a<-3&&v>1?.25:q.slow-dt;
+  const tp=clamp(-q.a*.0042*Math.sign(v||1),-.05,.075),tr=clamp(q.w*v*.0042,-.085,.085);
+  for(let left=Math.min(dt,.1);left>0;left-=.016){const s=Math.min(left,.016);
+    q.dp+=((tp-q.p)*95-q.dp*9)*s;q.p+=q.dp*s;q.dr+=((tr-q.r)*80-q.dr*8)*s;q.r+=q.dr*s;q.dy+=(-q.y*140-q.dy*9)*s;q.y+=q.dy*s}
+  Object.assign(q,{t:now,x:c.x,z:c.z,h:c.h,v,floor});return q}
+function carLamps(c,m,base,q){
+  const f1=c.look.car==='midnight',x=f1?.42:.68,y=f1?.5:.72,back=m.tail-.02,front=m.nose-.05,lit=darkness()>.3,braking=c.brake||q.slow>0;
+  for(const s of [-1,1]){if(braking)hbox(chain(base,T(s*x,y,back)),.36,.13,.07,'#ff2222',1);else if(lit)hbox(chain(base,T(s*x,y,back)),.3,.07,.05,'#a81018',.9)}
+  if(braking)hbox(chain(base,T(0,f1?.75:y+.12,back)),.3,.05,.05,'#ff3030',1);
+  const turn=Math.abs(c.steer||0)>.35?Math.sign(c.steer):Math.abs(q.w)>.35?-Math.sign(q.w):0;
+  if(turn&&Math.abs(q.v)>1&&performance.now()%700<380)for(const z of [back,front])hbox(chain(base,T(-turn*(x+.22),y,z)),.16,.11,.09,'#ffae10',1)}
 function drawCar(c,shape){
   const l=c.look,m=carModel(l,shape),bounce=Math.sin(c.wheel*.7)*.012,size=l.size||1,lift=(l.height||0)+(size-1)*.34;
   c.y=lerp(c.y||0,floorAt(c.x,c.z),.35);
-  const ground=chain(T(c.x,c.y,c.z),RY(c.h+c.slip));
-  const base=chain(ground,T(0,bounce+lift,0),RZ(c.roll),RX(c.pitch));
+  const ground=chain(T(c.x,c.y,c.z),RY(c.h+c.slip)),q=suspend(c,floorAt(c.x,c.z));
+  const base=chain(ground,T(0,bounce+lift+q.y,0),RZ(q.r+(c.drift?-c.drift*.04:0)),RX(q.p+(c.burning?-.03:c.shift>0?.018:0)));
   if(l.stripe){gl.uniform1f(U.design,l.stripe);gl.uniform3fv(U.paint,hex(l.paint));gl.uniform3fv(U.stripe,hex(l.stripeColor))}
   put(m.meshes[0],base);gl.uniform1f(U.design,0);
   const k_=SCALE/2.25,trim=chain(base,S(k_,k_,k_)),at_={nose:m.nose/k_,tail:m.tail/k_,top:m.top/k_,hood:m.hood/k_};
   const carbon=unit('#17181d'),wide=l.car==='midnight'?.9:1.9;
   if(l.splitter){const z=at_.nose-.12;put(carbon,chain(trim,T(0,.2,z),S(wide,.07,.55)));for(const s2 of [-1,1])put(unit(l.paint),chain(trim,T(s2*wide/2,.3,z+.05),S(.06,.24,.4)))}
   if(l.skirts)for(const s2 of [-1,1]){const x=s2*(l.car==='midnight'?.55:.99);put(carbon,chain(trim,T(x,.24,0),S(.14,.13,2.1)));put(unit(l.stripeColor),chain(trim,T(x*1.07,.25,0),S(.03,.04,2.1)))}
-  if(l.scoop){const y=at_.hood+.05;put(unit(l.paint),chain(trim,T(0,y,1.15),RX(.08),S(.62,.16,.7)));put(carbon,chain(trim,T(0,y+.01,1.51),S(.5,.11,.05)))}
+  if(l.scoop){const y=at_.hood+.05;put(round(.62,.16,.7,l.paint),chain(trim,T(0,y,1.15),RX(.08)));put(carbon,chain(trim,T(0,y+.01,1.51),S(.5,.11,.05)))}
   if(l.spoiler){const y=at_.top+.42,z=at_.tail+.28,paint=unit(l.paint),black=unit('#17181d');
-    put(paint,chain(trim,T(0,y,z),RX(-.12),S(2.05,.09,.55)));for(const s of [-1,1]){put(black,chain(trim,T(s*.55,y-.24,z),S(.09,.46,.2)));put(black,chain(trim,T(s*1.03,y,z),S(.07,.28,.62)))}}
+    put(round(2.05,.09,.55,l.paint),chain(trim,T(0,y,z),RX(-.12)));for(const s of [-1,1]){put(black,chain(trim,T(s*.55,y-.24,z),S(.09,.46,.2)));put(black,chain(trim,T(s*1.03,y,z),S(.07,.28,.62)))}}
+  if(screen!=='garage')carLamps(c,m,base,q);
   for(let g=1;g<5;g++){const [x,y,z]=m.hubs[g];
     put(m.meshes[g],chain(ground,T(x,y*size,z),RY(g<3?-c.steer*(c.drift?-.55:.42):0),RZ((x>0?1:-1)*(l.camber||0)),RX(c.wheel/size),S(1,size,size),T(-x,-y,-z)))}
 }
@@ -1386,13 +1435,31 @@ function view(eye,target,fov,shiftX=0){
   vp=mul(p,lookAt(eye,target));
   const sky=screen==='garage'?SKIES.sunset:skyState();
   gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3fv(U.eye,eye);gl.uniform3fv(U.sky,hex(sky.sky));gl.uniform3fv(U.sun,sky.sun);gl.uniform1f(U.lit,sky.lit);
+  gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3fv(U.eye,eye);gl.uniform3fv(U.sky,hex(sky.sky));gl.uniform3fv(U.sun,sky.sun);gl.uniform1f(U.lit,sky.lit);gl.uniform3fv(U.zen,hex(sky.top));gl.uniform3fv(U.ldir,sunDir());
   gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,0);gl.uniform1f(U.fog,1);
   if(screen!=='garage')skyPass(eye);
 }
+// at speed the edges of the picture smear outwards; the middle stays sharp
+let blur=null;
+function motionBlur(v){
+  const amt=prof.blur==='off'?0:clamp((v-19)/45,0,1)*.085;if(amt<.004)return;
+  if(!blur){const pr=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,'attribute vec2 p;varying mediump vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}'],
+      [gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D t;uniform float amt;varying vec2 u;
+void main(){vec2 d=u-vec2(.5,.52);vec2 s=d*amt*smoothstep(.12,.6,length(d))/6.;vec3 c=vec3(0.);float a=0.;
+for(int i=0;i<7;i++){vec4 q=texture2D(t,u-s*float(i));c+=q.rgb*q.a;a+=q.a;}gl_FragColor=vec4(c/max(a,.001),a/7.);}`]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(pr,s)}
+    gl.bindAttribLocation(pr,0,'p');gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){console.error('blur '+gl.getProgramInfoLog(pr));return}
+    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);for(const [k,x] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,x);
+    const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+    blur={pr,tex,quad,amt:gl.getUniformLocation(pr,'amt')}}
+  gl.useProgram(blur.pr);gl.bindTexture(gl.TEXTURE_2D,blur.tex);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGBA,0,0,cv.width,cv.height,0);
+  gl.uniform1f(blur.amt,amt);gl.bindBuffer(gl.ARRAY_BUFFER,blur.quad);for(let i=1;i<4;i++)gl.disableVertexAttribArray(i);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.useProgram(prog)}
 function carsPass(list){
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
-  for(const c of list){if(c.look.car==='bike')continue;put(shadow,chain(T(c.x,floorAt(c.x,c.z),c.z),RY(c.h+c.slip)));
+  const L=sunDir(),dx=-L[0]/Math.max(.45,L[1]),dz=-L[2]/Math.max(.45,L[1]),dim=1-.55*darkness();
+  for(const c of list){if(c.look.car==='bike')continue;const y=floorAt(c.x,c.z);put(shadow,chain(T(c.x,y,c.z),RY(c.h+c.slip)));
+    if(dim>.5)glowDisc(c.x+dx*.9,c.z+dz*.9,y+.08,1.7,2.9,c.h+c.slip,[.02,.02,.06],.55*dim);
     if(c.look.neon){const col=hex(c.look.neon);glowDisc(c.x,c.z,.1,2.5,3.7,c.h+c.slip,col,.75+Math.sin(performance.now()/300)*.1)}}
   flush();
   gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,1);
@@ -1432,6 +1499,7 @@ function draw(dt){
   view(eye,target,mode===2&&!intro&&me.look.car!=='bike'?1.28:clamp(1+v/300+(me.burning?.12:0),1,1.35));
   const seat=mode===2&&!intro&&me.look.car!=='bike';
   scene(a,seat);
+  motionBlur(v);
   if(seat){gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);gl.uniform1f(U.shine,0);cabin(me);flushBoxes()}
   drawHud(v);
 }
@@ -1463,6 +1531,10 @@ function scene(a,inside){
   const list=[...G.cars.filter(c=>!c.away&&!(inside&&c===me)),...[...G.traffic,...(G.parked||[]),...(G.police||[])].filter(t=>Math.hypot(t.x-f.x,t.z-f.z)<150)];
   carsPass(list);
   gl.uniform1f(U.shine,0);
+  if(free&&f.x<700){const L=sunDir(),dim=1-.6*darkness(),len=Math.min(1.6,Math.hypot(L[0],L[2])/Math.max(.4,L[1])),yaw=Math.atan2(-L[0],-L[2]);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);
+    const cast=p=>{if(Math.hypot(p.x-f.x,p.z-f.z)<45)glowDisc(p.x+Math.sin(yaw)*len*.55,p.z+Math.cos(yaw)*len*.55,floorAt(p.x,p.z)+.07,.42,.4+len*.7,yaw,[.02,.02,.06],.5*dim)};
+    for(const p of [...G.peds,...G.cops,...G.gang])cast(p);if(G.foot&&!G.ride)cast(G.man);flush();gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0)}
   if(f.x<700){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U.flat_,1);lightsPass(f,list);flush();gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(U.flat_,0);if(free)trafficLights(f)}
   for(const c of list)if(c.look.car==='bike'){const mine=c===me&&!G.foot;drawBike(c,mine?{...RIDER,you:1}:c.ridden||c.remote?{...RIDER,shirt:c.shirt||'#2a5ad0'}:null)}
   if(free){
@@ -1738,7 +1810,8 @@ const SETTINGS=()=>[
   ['🎮 التوجيه',{buttons:'أزرار ◀ ▶',wheel:'دركسيون على الشاشة',tilt:'إمالة الموبايل'},'steer'],
   ['📷 الكاميرا',{0:CAMNAMES[0],1:CAMNAMES[1],2:CAMNAMES[2]},'cam'],
   ['🎚️ حساسية التوجيه',{0.7:'هادية',1:'عادية',1.4:'سريعة'},'sens'],
-  ['🌇 الوقت',{auto:'بيتغير براهو',day:'نهار',sunset:'غروب',night:'ليل'},'time']];
+  ['🌇 الوقت',{auto:'بيتغير براهو',day:'نهار',sunset:'غروب',night:'ليل'},'time'],
+  ['💨 تمويه السرعة',{on:'شغال',off:'مطفي'},'blur']];
 function choose(key,val){prof[key]=key==='cam'||key==='sens'?+val:val;keep();release();useTilt(on&&prof.steer==='tilt');setSky();
   if(G&&!manual()&&G.me.gear<1)G.me.gear=1}
 // ---- shops and the phone ----
